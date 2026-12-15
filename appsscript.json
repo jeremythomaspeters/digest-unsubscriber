@@ -1,0 +1,44 @@
+{
+  "timeZone": "America/New_York",
+  "dependencies": {},
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.addons.current.message.readonly",
+    "https://www.googleapis.com/auth/gmail.addons.current.action.compose",
+    "https://www.googleapis.com/auth/script.storage"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Digest Unsubscriber",
+      "logoUrl": "https://www.gstatic.com/images/icons/material/system/1x/mail_black_24dp.png",
+      "layoutProperties": {
+        "primaryColor": "#1A4D8F",
+        "secondaryColor": "#D93025"
+      },
+      "homepageTrigger": {
+        "runFunction": "onHomepage",
+        "enabled": true
+      },
+      "openLinkUrlPrefixes": [
+        "https://www.optoutprescreen.com/",
+        "https://www.dmachoice.org/",
+        "https://www.catalogchoice.org/",
+        "https://www.valpak.com/",
+        "https://www.save.com/",
+        "https://www.uline.com/",
+        "https://www.aarp.org/",
+        "https://www.spectrum.com/"
+      ]
+    },
+    "gmail": {
+      "contextualTriggers": [
+        {
+          "unconditional": {},
+          "onTriggerFunction": "onGmailMessageOpen"
+        }
+      ]
+    }
+  }
+}
