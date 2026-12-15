@@ -9,6 +9,11 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 
 > **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project with **no external servers**, **no external API calls**, and **no AI/vision processing** of your envelope scans.
 
+## Privacy & Terms
+
+- [Privacy Policy](PRIVACY.md) — what the add-on stores and reads, and what it never does.
+- [Terms of Service](TERMS.md) — the terms for using the add-on.
+
 ---
 
 ## Reality Check & Timing

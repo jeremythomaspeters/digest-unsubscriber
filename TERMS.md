@@ -1,0 +1,62 @@
+# Terms of Service — Digest Unsubscriber
+
+**Effective date:** December 15, 2026
+**Developer:** Jeremy Peters
+**Contact:** valleycrook17@gmail.com
+
+Digest Unsubscriber is a free Gmail add-on that helps you opt out from the
+senders of physical mail shown inside USPS Informed Delivery daily digest
+emails. By installing or using the add-on, you agree to these terms.
+
+## 1. What the service does
+
+The add-on reads USPS Informed Delivery digest emails you open in Gmail,
+identifies the senders of the mail shown in them, and helps you create
+opt-out requests — a draft email, a link to a sender's opt-out page, or a
+printable letter. It also links to the national opt-out registries
+(OptOutPrescreen.com, DMAchoice.org, and CatalogChoice.org). It does not
+unsubscribe you from USPS Informed Delivery itself, and it never sends
+email without you reviewing and sending it yourself.
+
+## 2. Your responsibilities
+
+- Review every draft before you send it, and make sure the name and address
+  in it are correct.
+- Only request opt-outs for mail addressed to you.
+- Do not use the add-on to harass anyone, send spam, or break the law.
+
+## 3. No guarantee mail will stop
+
+Opting out takes time. Registry requests take weeks to take effect, and
+catalog opt-outs can take up to 90 days, because mail is often printed
+weeks in advance. Mail addressed to "or Current Resident" generally cannot
+be opted out of at all. Mail from a company you already do business with
+must be stopped with that company directly. The add-on cannot guarantee
+that any particular sender will stop mailing you, or how quickly.
+
+## 4. The service is provided as-is
+
+The add-on is free and provided "as is," without warranties of any kind.
+The developer is not liable for mail you continue to receive, for drafts
+you send, or for any loss arising from use of the add-on, to the fullest
+extent permitted by law.
+
+## 5. Not affiliated with USPS, Google, or any sender
+
+Digest Unsubscriber is an independent project. It is not affiliated with,
+endorsed by, or sponsored by the United States Postal Service, Google, or
+any sender, registry, or company named in the add-on.
+
+## 6. Changes to these terms
+
+These terms may be updated from time to time. The effective date at the top
+shows when they were last changed. Continued use of the add-on after a
+change means you accept the updated terms.
+
+## 7. Governing law
+
+These terms are governed by the laws of the Commonwealth of Pennsylvania.
+
+## 8. Contact
+
+Questions about these terms: valleycrook17@gmail.com.
