@@ -5,7 +5,8 @@
  * USPS Informed Delivery daily digest emails. Never offers to unsubscribe
  * from USPS Informed Delivery itself.
  *
- * Zero external servers, zero external API calls, zero vision/AI APIs.
+ * No external servers, no third-party APIs. Optional on-tap scan OCR
+ * uses Google Drive inside your own account (see ocrScanImage_).
  */
 
 const PROP_KEYS = {
@@ -702,6 +703,113 @@ function extractReturnAddress_(sliceHtml, sliceText) {
 }
 
 /* ==========================================================================
+ * SCAN OCR (OPTIONAL, ON-DEMAND)
+ * ==========================================================================
+ *
+ * Reads the return address off a real envelope scan via Google Drive OCR.
+ * One scan at a time, only when the user taps "Read return address from
+ * scan". Requires the Advanced Drive service (v3) and the drive.file
+ * scope. Nothing leaves Google; the temp Doc is trashed right after.
+ */
+
+/**
+ * OCRs one envelope-scan attachment and returns its text.
+ * Uploads the image to the user's own Drive as a temporary Google Doc,
+ * reads it back as plain text, then trashes the temp Doc.
+ *
+ * @param {Blob} imageBlob The scan image blob (JPEG/PNG from the digest).
+ * @return {string} OCR text, or '' if conversion produced nothing.
+ */
+function ocrScanImage_(imageBlob) {
+  if (!imageBlob) return '';
+  var created = null;
+  try {
+    created = Drive.Files.create(
+      { name: 'digest-unsubscriber-ocr', mimeType: 'application/vnd.google-apps.document' },
+      imageBlob,
+      { ocrLanguage: 'en', fields: 'id' }
+    );
+    if (!created || !created.id) return '';
+    return Drive.Files.export(created.id, 'text/plain').getDataAsString();
+  } catch (err) {
+    Logger.log('OCR failed: ' + err);
+    return '';
+  } finally {
+    if (created && created.id) {
+      try { Drive.Files.remove(created.id); } catch (e) { /* temp Doc already gone */ }
+    }
+  }
+}
+
+/**
+ * Finds one scan attachment in the open digest by filename and OCRs it.
+ * Result is cached in UserProperties keyed by message + filename, so a
+ * second tap / reopen does not re-run the (slow) conversion.
+ *
+ * @param {string} messageId
+ * @param {string} scanFilename e.g. "2119620060-036.jpg"
+ * @return {{text: string, returnAddress: string, fromCache: boolean}}
+ */
+function ocrScanByFilename_(messageId, scanFilename) {
+  var cacheKey = 'DU_OCR_' + messageId + '_' + String(scanFilename || '').toLowerCase();
+  var props = PropertiesService.getUserProperties();
+  var cached = props.getProperty(cacheKey);
+  if (cached) {
+    try {
+      var parsed = JSON.parse(cached);
+      parsed.fromCache = true;
+      return parsed;
+    } catch (err) { /* fall through and re-run */ }
+  }
+
+  var result = { text: '', returnAddress: '', fromCache: false };
+  var message = GmailApp.getMessageById(messageId);
+  var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
+  for (var i = 0; i < attachments.length; i++) {
+    if (String(attachments[i].getName() || '').toLowerCase() === String(scanFilename || '').toLowerCase()) {
+      result.text = ocrScanImage_(attachments[i].getBlob());
+      break;
+    }
+  }
+  // Reuse the parser's own address pattern on the OCR text.
+  result.returnAddress = extractReturnAddress_('', result.text);
+  props.setProperty(cacheKey, JSON.stringify({ text: result.text, returnAddress: result.returnAddress }));
+  return result;
+}
+
+/**
+ * Handler for the "Read return address from scan" button. Shows the OCR
+ * text and whatever address was found, so the user checks it instead of
+ * the add-on trusting it.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleOcrScanClick(e) {
+  const accessToken = getGmailAccessToken_(e);
+  if (accessToken) {
+    GmailApp.setCurrentMessageAccessToken(accessToken);
+  }
+
+  var params = (e && e.parameters) || {};
+  var result = ocrScanByFilename_(params.messageId, params.scanFilename);
+  var text = result.text
+    ? 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
+      (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
+                            : '\n\nNo address pattern found — check the text above.')
+    : 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
+  var card = CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Scan OCR: ' + (params.senderName || 'Envelope')))
+    .addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(escapeHtml_(text).replace(/\n/g, '<br>'))
+    ))
+    .build();
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(card))
+    .build();
+}
+
+/* ==========================================================================
  * CARD UI BUILDERS
  * ========================================================================== */
 
@@ -836,6 +944,24 @@ function buildDigestCard_(digestData, messageMeta) {
           CardService.newTextParagraph().setText(
             '<i>Real scan detected (' + escapeHtml_(piece.scanFilename || 'image') + '), no inline image attachment loaded.</i>'
           )
+        );
+      }
+
+      // On-demand OCR: read the return address off the envelope scan
+      // when the digest text did not provide one.
+      if (piece.isRealScan && !piece.returnAddress) {
+        mailSection.addWidget(
+          CardService.newTextButton()
+            .setText('Read return address from scan')
+            .setOnClickAction(
+              CardService.newAction()
+                .setFunctionName('handleOcrScanClick')
+                .setParameters({
+                  senderName: String(piece.senderName),
+                  scanFilename: String(piece.scanFilename || ''),
+                  messageId: String(messageMeta.messageId || '')
+                })
+            )
         );
       }
 
