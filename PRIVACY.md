@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 15, 2026
+**Effective date:** December 16, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -34,6 +34,14 @@ names, mailpiece counts, package shipper names and tracking numbers, and the
 envelope-scan and campaign images attached to it. That content is processed
 inside your Google account to build the card you see. It is not sent
 anywhere, shared with anyone, or stored outside your account.
+
+## Optional scan OCR
+
+When you tap "Read return address from scan" on a real envelope scan, the
+envelope image is uploaded to your own Google Drive as a temporary Google
+Doc, read as text, and then deleted. The OCR text and any address found in
+it are shown to you on a card so you can check them before trusting them.
+The image is never sent to any third-party service.
 
 ## What the add-on does not do
 
