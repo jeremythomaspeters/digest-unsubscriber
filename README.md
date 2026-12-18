@@ -26,6 +26,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
   2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
+- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory, and a match offers that sender's known email draft or opt-out page. No match means entering the company email yourself.
 - **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
 
 ---
