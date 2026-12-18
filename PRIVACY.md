@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 16, 2026
+**Effective date:** December 17, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -12,17 +12,15 @@ This policy explains what the add-on does with your information.
 
 When you open a USPS Informed Delivery daily digest email in Gmail, the
 add-on reads that digest and shows you its senders, so you can ask a sender
-to stop mailing you, or mark a sender as one you already receive digitally.
+to stop mailing you.
 It never offers to unsubscribe you from USPS Informed Delivery itself.
 
 ## Information the add-on stores
 
 If you choose to enter it, the add-on stores:
 
-- Your name and mailing address, so opt-out drafts and letters can be
+- Your name and mailing address, so opt-out drafts can be
   filled in for you.
-- A list of senders you marked as "already get this digitally," so the
-  add-on stops showing them as needing action.
 
 That information is stored in Google Apps Script UserProperties, inside your
 own Google account. It is never sent to any external server.
