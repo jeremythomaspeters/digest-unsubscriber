@@ -111,7 +111,7 @@ const KNOWN_SENDER_DIRECTORY = [
     displayName: 'Giant Food Stores (The GIANT Company)',
     email: 'info@giantfoodstores.com',
     webUrl: 'https://giantfoodstores.com/privacy-center',
-    mailingAddress: 'The GIANT Company\nCustomer Service\nPhone: 1-888-814-4268 (opt out via the Privacy Center form or phone)',
+    mailingAddress: 'The GIANT Company\n1149 Harrisburg Pike\nCarlisle, PA 17013',
     notes: 'No published opt-out email: info@giantfoodstores.com is their general customer-service email. The official opt-out route is the Privacy Center form or 1-888-814-4268. Allow up to 3 months.'
   },
   {
@@ -733,10 +733,13 @@ function extractReturnAddress_(sliceHtml, sliceText) {
  * reads it back as plain text, then trashes the temp Doc.
  *
  * @param {Blob} imageBlob The scan image blob (JPEG/PNG from the digest).
- * @return {string} OCR text, or '' if conversion produced nothing.
+ * @return {{text: string, error: string}} OCR text ('' if conversion
+ *     produced nothing), plus an error message when the Drive call itself
+ *     failed — so a setup problem is reported instead of looking like a
+ *     blank scan.
  */
 function ocrScanImage_(imageBlob) {
-  if (!imageBlob) return '';
+  if (!imageBlob) return { text: '', error: 'No image blob to OCR.' };
   var created = null;
   try {
     created = Drive.Files.create(
@@ -744,11 +747,12 @@ function ocrScanImage_(imageBlob) {
       imageBlob,
       { ocrLanguage: 'en', fields: 'id' }
     );
-    if (!created || !created.id) return '';
-    return Drive.Files.export(created.id, 'text/plain').getDataAsString();
+    if (!created || !created.id) return { text: '', error: 'Drive did not return a file for the OCR upload.' };
+    var text = Drive.Files.export(created.id, 'text/plain').getDataAsString();
+    return { text: text || '', error: '' };
   } catch (err) {
     Logger.log('OCR failed: ' + err);
-    return '';
+    return { text: '', error: String(err) };
   } finally {
     if (created && created.id) {
       try { Drive.Files.remove(created.id); } catch (e) { /* temp Doc already gone */ }
@@ -772,23 +776,32 @@ function ocrScanByFilename_(messageId, scanFilename) {
   if (cached) {
     try {
       var parsed = JSON.parse(cached);
-      parsed.fromCache = true;
-      return parsed;
+      // Only trust cached results that actually found text; an empty cached
+      // result may be a failed run from before Drive OCR was set up.
+      if (parsed && parsed.text) {
+        parsed.fromCache = true;
+        return parsed;
+      }
     } catch (err) { /* fall through and re-run */ }
   }
 
-  var result = { text: '', returnAddress: '', fromCache: false };
+  var result = { text: '', returnAddress: '', fromCache: false, error: '' };
   var message = GmailApp.getMessageById(messageId);
   var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
   for (var i = 0; i < attachments.length; i++) {
     if (String(attachments[i].getName() || '').toLowerCase() === String(scanFilename || '').toLowerCase()) {
-      result.text = ocrScanImage_(attachments[i].copyBlob());
+      var ocr = ocrScanImage_(attachments[i].copyBlob());
+      result.text = ocr.text;
+      result.error = ocr.error;
       break;
     }
   }
   // Reuse the parser's own address pattern on the OCR text.
   result.returnAddress = extractReturnAddress_('', result.text);
-  props.setProperty(cacheKey, JSON.stringify({ text: result.text, returnAddress: result.returnAddress }));
+  // Cache only successful runs; a failed run must not poison later taps.
+  if (!result.error && result.text) {
+    props.setProperty(cacheKey, JSON.stringify({ text: result.text, returnAddress: result.returnAddress }));
+  }
   return result;
 }
 
@@ -808,11 +821,17 @@ function handleOcrScanClick(e) {
 
   var params = (e && e.parameters) || {};
   var result = ocrScanByFilename_(params.messageId, params.scanFilename);
-  var text = result.text
-    ? 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
+  var text;
+  if (result.error) {
+    text = 'Drive OCR failed: ' + result.error +
+      '\n\nThe scan itself is probably fine — this usually means the Drive API is not enabled under Services in the Apps Script editor, or the project was not re-authorized after the drive.file scope was added. Enable it, re-authorize, and tap again.';
+  } else if (result.text) {
+    text = 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
       (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
-                            : '\n\nNo address pattern found — check the text above.')
-    : 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
+                            : '\n\nNo address pattern found — check the text above.');
+  } else {
+    text = 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
+  }
   var cardBuilder = CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader().setTitle('Scan OCR: ' + (params.senderName || 'Envelope')))
     .addSection(CardService.newCardSection().addWidget(
