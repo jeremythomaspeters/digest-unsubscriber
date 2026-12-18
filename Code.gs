@@ -11,8 +11,7 @@
 
 const PROP_KEYS = {
   USER_NAME: 'DU_USER_NAME',
-  USER_ADDRESS: 'DU_USER_ADDRESS',
-  HANDLED_SENDERS: 'DU_HANDLED_SENDERS'
+  USER_ADDRESS: 'DU_USER_ADDRESS'
 };
 
 /**
@@ -40,7 +39,7 @@ const REGISTRIES = [
  * Built-in directory of known opt-out contacts, starting with the registries
  * and common verified national mailers. Entries with `email` allow drafting an
  * opt-out email directly; entries with only `webUrl`/`mailingAddress` fall back
- * to showing the address, web opt-out link, and printable opt-out letter.
+ * to showing the address and web opt-out link.
  */
 const KNOWN_SENDER_DIRECTORY = [
   {
@@ -905,12 +904,8 @@ function buildDigestCard_(digestData, messageMeta) {
       CardService.newTextParagraph().setText('No mailpiece blocks were detected in this digest.')
     );
   } else {
-    const handledMap = getHandledSendersMap_();
-
     for (let i = 0; i < digestData.mailpieces.length; i++) {
       const piece = digestData.mailpieces[i];
-      const senderKey = normalizeSenderKey_(piece.senderName);
-      const isHandled = Boolean(handledMap[senderKey]);
 
       if (i > 0) {
         mailSection.addWidget(CardService.newDivider());
@@ -977,35 +972,18 @@ function buildDigestCard_(digestData, messageMeta) {
         mailSection.addWidget(CardService.newTextParagraph().setText(junkText));
       }
 
-      // Handled vs action buttons
-      if (isHandled) {
-        mailSection.addWidget(
-          CardService.newDecoratedText()
-            .setText('<i>Handled — already get this digitally</i>')
-            .setButton(
-              CardService.newTextButton()
-                .setText('Undo')
-                .setOnClickAction(
-                  CardService.newAction()
-                    .setFunctionName('handleUndoDigital')
-                    .setParameters({
-                      senderName: String(piece.senderName),
-                      messageId: String(messageMeta.messageId || '')
-                    })
-                )
-            )
-        );
-      } else {
-        const optOutParams = {
-          senderName: String(piece.senderName),
-          returnAddress: String(piece.returnAddress || ''),
-          isJunk: piece.isJunk ? 'true' : 'false',
-          isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
-          isRealScan: piece.isRealScan ? 'true' : 'false',
-          messageId: String(messageMeta.messageId || '')
-        };
+      // Opt-out button
+      const optOutParams = {
+        senderName: String(piece.senderName),
+        returnAddress: String(piece.returnAddress || ''),
+        isJunk: piece.isJunk ? 'true' : 'false',
+        isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
+        isRealScan: piece.isRealScan ? 'true' : 'false',
+        messageId: String(messageMeta.messageId || '')
+      };
 
-        const btnSet = CardService.newButtonSet()
+      mailSection.addWidget(
+        CardService.newButtonSet()
           .addButton(
             CardService.newTextButton()
               .setText('Opt out')
@@ -1016,21 +994,7 @@ function buildDigestCard_(digestData, messageMeta) {
                   .setParameters(optOutParams)
               )
           )
-          .addButton(
-            CardService.newTextButton()
-              .setText('Already get this digitally')
-              .setOnClickAction(
-                CardService.newAction()
-                  .setFunctionName('handleMarkDigital')
-                  .setParameters({
-                    senderName: String(piece.senderName),
-                    messageId: String(messageMeta.messageId || '')
-                  })
-              )
-          );
-
-        mailSection.addWidget(btnSet);
-      }
+      );
     }
   }
   card.addSection(mailSection);
@@ -1158,7 +1122,7 @@ function buildAddressFormCard_(params) {
     .addWidget(
       CardService.newTextParagraph().setText(
         'Enter your name and mailing address as it appears on your mail. ' +
-        'It is stored privately in your Google Apps Script UserProperties (never sent to any external server) and reused for future opt-out drafts and letters.'
+        'It is stored privately in your Google Apps Script UserProperties (never sent to any external server) and reused for future opt-out drafts.'
       )
     )
     .addWidget(
@@ -1214,7 +1178,7 @@ function buildAddressFormCard_(params) {
  * Builds the per-sender opt-out card:
  * - When a known email contact exists: lets user create a Gmail draft (never sent silently).
  * - When no email contact exists: shows the return address (from envelope/directory)
- *   and provides a printable opt-out letter (plus option to save as a draft or use a custom email).
+ *   and lets you enter a company email to draft to.
  *
  * @param {Object} params
  * @return {CardService.Card}
@@ -1301,7 +1265,7 @@ function buildSenderOptOutCard_(params) {
     card.addSection(emailSection);
   } else {
     const mailSection = CardService.newCardSection()
-      .setHeader('No Known Email Contact — Use Return Address & Letter');
+      .setHeader('No Known Email Contact — Use Return Address');
 
     if (known && known.notes) {
       mailSection.addWidget(
@@ -1333,47 +1297,10 @@ function buildSenderOptOutCard_(params) {
       );
     }
 
-    const letterText = buildPrintableLetterText_(
-      senderName,
-      displayReturnAddress,
-      profile.name,
-      profile.address
-    );
-
-    mailSection.addWidget(
-      CardService.newTextParagraph().setText(
-        '<b>Printable Opt-Out Letter</b> (copy & print, or save as a draft in Gmail to print directly):'
-      )
-    );
-
-    mailSection.addWidget(
-      CardService.newTextInput()
-        .setFieldName('printableLetterText')
-        .setTitle('Printable Letter Text')
-        .setMultiline(true)
-        .setValue(letterText)
-    );
-
-    mailSection.addWidget(
-      CardService.newTextButton()
-        .setText('Open Printable Letter in Gmail Draft')
-        .setComposeAction(
-          CardService.newAction()
-            .setFunctionName('handleCreatePrintableLetterDraft')
-            .setParameters({
-              senderName: senderName,
-              returnAddress: displayReturnAddress,
-              userName: profile.name,
-              userAddress: profile.address
-            }),
-          CardService.ComposedEmailType.STANDALONE_DRAFT
-        )
-    );
-
     card.addSection(mailSection);
 
     const customEmailSection = CardService.newCardSection()
-      .setHeader('Found an Email on the Envelope?')
+      .setHeader('Enter Company Email')
       .addWidget(
         CardService.newTextInput()
           .setFieldName('customRecipientEmail')
@@ -1588,63 +1515,6 @@ function handleCreateOptOutDraft(e) {
     .build();
 }
 
-function handleCreatePrintableLetterDraft(e) {
-  const accessToken = getGmailAccessToken_(e);
-  if (accessToken) {
-    GmailApp.setCurrentMessageAccessToken(accessToken);
-  }
-
-  const params = (e && e.parameters) || {};
-  const formInput = (e && e.formInput) || {};
-  const senderName = params.senderName || 'Sender';
-  const returnAddress = params.returnAddress || '';
-  const userName = params.userName || getUserProfile_().name || '';
-  const userAddress = params.userAddress || getUserProfile_().address || '';
-
-  const body = String(
-    formInput.printableLetterText ||
-    buildPrintableLetterText_(senderName, returnAddress, userName, userAddress)
-  );
-  const subject = 'Printable Mail Opt-Out Letter — ' + senderName;
-
-  const draft = GmailApp.createDraft('', subject, body);
-  return CardService.newComposeActionResponseBuilder()
-    .setGmailDraft(draft)
-    .build();
-}
-
-function handleMarkDigital(e) {
-  const params = (e && e.parameters) || {};
-  const senderName = params.senderName || '';
-  if (senderName) {
-    setSenderHandled_(senderName, true);
-  }
-
-  const refreshed = rebuildRootCardFromContext_(e, params.messageId);
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(refreshed))
-    .setNotification(
-      CardService.newNotification().setText('Marked "' + senderName + '" as handled digitally.')
-    )
-    .build();
-}
-
-function handleUndoDigital(e) {
-  const params = (e && e.parameters) || {};
-  const senderName = params.senderName || '';
-  if (senderName) {
-    setSenderHandled_(senderName, false);
-  }
-
-  const refreshed = rebuildRootCardFromContext_(e, params.messageId);
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(refreshed))
-    .setNotification(
-      CardService.newNotification().setText('Restored "' + senderName + '" to active list.')
-    )
-    .build();
-}
-
 function handleOpenTestMode(e) {
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().pushCard(buildTestModeCard_('', null)))
@@ -1695,36 +1565,6 @@ function buildOptOutEmailBody_(senderName, userName, userAddress) {
   ].join('\n');
 }
 
-function buildPrintableLetterText_(senderName, returnAddress, userName, userAddress) {
-  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/New_York', 'MMMM d, yyyy');
-  const toBlock = returnAddress
-    ? senderName + '\n' + returnAddress
-    : senderName + '\n[Insert Return Address Printed on Envelope]';
-
-  return [
-    today,
-    '',
-    'From:',
-    userName,
-    userAddress,
-    '',
-    'To:',
-    toBlock,
-    '',
-    'Subject: Request to Remove Name and Address from Direct Mail Marketing Lists',
-    '',
-    'To Whom It May Concern,',
-    '',
-    'I am writing to request that you permanently remove my name and mailing address shown above from all marketing, catalog, and promotional mailing lists maintained by ' + senderName + ', and refrain from renting, selling, or sharing my address for third-party mailings.',
-    '',
-    'I understand it may take several weeks (up to 90 days for catalogs) for mailings already in production to cease.',
-    '',
-    'Sincerely,',
-    '',
-    userName
-  ].join('\n');
-}
-
 function lookupKnownSender_(senderName) {
   const key = normalizeSenderKey_(senderName);
   if (!key) return null;
@@ -1757,29 +1597,6 @@ function saveUserProfile_(name, address) {
     [PROP_KEYS.USER_NAME]: name,
     [PROP_KEYS.USER_ADDRESS]: address
   });
-}
-
-function getHandledSendersMap_() {
-  const raw = PropertiesService.getUserProperties().getProperty(PROP_KEYS.HANDLED_SENDERS);
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (err) {
-    return {};
-  }
-}
-
-function setSenderHandled_(senderName, isHandled) {
-  const map = getHandledSendersMap_();
-  const key = normalizeSenderKey_(senderName);
-  if (!key) return;
-  if (isHandled) {
-    map[key] = true;
-  } else {
-    delete map[key];
-  }
-  PropertiesService.getUserProperties().setProperty(PROP_KEYS.HANDLED_SENDERS, JSON.stringify(map));
 }
 
 function rebuildRootCardFromContext_(e, paramMessageId) {
