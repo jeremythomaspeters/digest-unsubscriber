@@ -24,8 +24,9 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **OptOutPrescreen.com** — stops prescreened credit and insurance offers (5 years online/phone, permanent by mailed form, free).
      - **DMAchoice.org** — the ANA Mail Preference Service for prospect marketing mail.
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
-  2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or mailing an opt-out letter to their return address.
+  2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
+- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory, and a match offers that sender's known email draft or opt-out page. No match means entering the company email yourself.
 - **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
 
 ---
@@ -37,7 +38,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 | `https://www.googleapis.com/auth/gmail.addons.execute` | Required for Gmail to invoke the add-on's triggers and card actions. |
 | `https://www.googleapis.com/auth/gmail.addons.current.message.readonly` | Reads **only** the currently open email (headers, HTML body, and inline scan attachments) while the add-on is open. |
 | `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
-| `https://www.googleapis.com/auth/script.storage` | Stores your name, mailing address, and "Already get this digitally" senders in `PropertiesService.getUserProperties()`. |
+| `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
 | `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
 
 ---
@@ -68,7 +69,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 6. Now open a real USPS Informed Delivery email (from `email.informeddelivery.usps.com`, subject starting with `"Your Daily Digest"`):
    - Click **Authorize access** on first run and grant the 4 minimal permissions.
    - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), any **JUNK** badges, and packages.
-   - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** (known contact like AARP or Uline) or shows the return address & printable opt-out letter.
+   - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** (known contact like AARP or Uline) or shows the return address and lets you enter a company email to draft to.
 
 ---
 
