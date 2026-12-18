@@ -1,6 +1,6 @@
 # Terms of Service — Digest Unsubscriber
 
-**Effective date:** December 15, 2026
+**Effective date:** December 17, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -13,7 +13,7 @@ emails. By installing or using the add-on, you agree to these terms.
 The add-on reads USPS Informed Delivery digest emails you open in Gmail,
 identifies the senders of the mail shown in them, and helps you create
 opt-out requests — a draft email, a link to a sender's opt-out page, or a
-printable letter. It also links to the national opt-out registries
+company email you enter to draft to. It also links to the national opt-out registries
 (OptOutPrescreen.com, DMAchoice.org, and CatalogChoice.org). It does not
 unsubscribe you from USPS Informed Delivery itself, and it never sends
 email without you reviewing and sending it yourself.
