@@ -766,7 +766,7 @@ function ocrScanByFilename_(messageId, scanFilename) {
   var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
   for (var i = 0; i < attachments.length; i++) {
     if (String(attachments[i].getName() || '').toLowerCase() === String(scanFilename || '').toLowerCase()) {
-      result.text = ocrScanImage_(attachments[i].getBlob());
+      result.text = ocrScanImage_(attachments[i].copyBlob());
       break;
     }
   }
