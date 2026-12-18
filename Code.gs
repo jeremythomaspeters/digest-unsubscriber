@@ -105,6 +105,22 @@ const KNOWN_SENDER_DIRECTORY = [
     webUrl: 'https://www.spectrum.com/policies/your-privacy-rights-opt-out.html',
     mailingAddress: 'Charter Communications / Spectrum Privacy Opt-Out\n400 Washington Blvd.\nStamford, CT 06902',
     notes: 'Use Spectrum’s Do Not Mail privacy form or call 1-833-845-3726. Allow up to 60 days.'
+  },
+  {
+    aliases: ['giant food stores', 'giant food', 'giant', 'the giant company'],
+    displayName: 'Giant Food Stores (The GIANT Company)',
+    email: 'info@giantfoodstores.com',
+    webUrl: 'https://giantfoodstores.com/privacy-center',
+    mailingAddress: 'The GIANT Company\nCustomer Service\nPhone: 1-888-814-4268 (opt out via the Privacy Center form or phone)',
+    notes: 'No published opt-out email: info@giantfoodstores.com is their general customer-service email. The official opt-out route is the Privacy Center form or 1-888-814-4268. Allow up to 3 months.'
+  },
+  {
+    aliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
+    displayName: 'Community Ambulance Association of Ambler (Ambler Ambulance)',
+    email: 'support@amblerambulance.org',
+    webUrl: 'https://amblerambulance.org/',
+    mailingAddress: 'Community Ambulance Association of Ambler\n1414 E Butler Pike\nP.O. Box 98\nAmbler, PA 19002',
+    notes: 'Local nonprofit ambulance association. support@amblerambulance.org is their published general email (also 215-643-6517).'
   }
 ];
 
@@ -797,12 +813,60 @@ function handleOcrScanClick(e) {
       (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
                             : '\n\nNo address pattern found — check the text above.')
     : 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
-  var card = CardService.newCardBuilder()
+  var cardBuilder = CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader().setTitle('Scan OCR: ' + (params.senderName || 'Envelope')))
     .addSection(CardService.newCardSection().addWidget(
       CardService.newTextParagraph().setText(escapeHtml_(text).replace(/\n/g, '<br>'))
-    ))
-    .build();
+    ));
+
+  // Match the OCR text against the known-sender directory, so a scan whose
+  // sender the digest never names can still offer a known opt-out contact.
+  // Shown as a suggestion — the user checks the match before using it.
+  var known = result.text ? lookupKnownSender_(result.text) : null;
+  if (known) {
+    var profile = getUserProfile_();
+    var matchSection = CardService.newCardSection()
+      .setHeader('Matched Sender — check this is right')
+      .addWidget(
+        CardService.newDecoratedText()
+          .setTopLabel(known.displayName)
+          .setText(known.email || 'No known email — use the opt-out page below.')
+          .setWrapText(true)
+      );
+    if (known.notes) {
+      matchSection.addWidget(
+        CardService.newTextParagraph().setText('<i>' + escapeHtml_(known.notes) + '</i>')
+      );
+    }
+    if (known.email) {
+      matchSection.addWidget(
+        CardService.newTextButton()
+          .setText('Create Opt-Out Email Draft')
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+          .setComposeAction(
+            CardService.newAction()
+              .setFunctionName('handleCreateOptOutDraft')
+              .setParameters({
+                recipient: known.email,
+                senderName: known.displayName,
+                userName: profile.name,
+                userAddress: profile.address
+              }),
+            CardService.ComposedEmailType.STANDALONE_DRAFT
+          )
+      );
+    }
+    if (known.webUrl) {
+      matchSection.addWidget(
+        CardService.newTextButton()
+          .setText('Open ' + known.displayName + ' Opt-Out Page')
+          .setOpenLink(CardService.newOpenLink().setUrl(known.webUrl))
+      );
+    }
+    cardBuilder.addSection(matchSection);
+  }
+
+  var card = cardBuilder.build();
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().pushCard(card))
     .build();
