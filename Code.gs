@@ -579,6 +579,9 @@ function createEmptyGroup_(startIndex) {
  * Classifies an attachment or image filename:
  * - KEEP `<serial>-0NN.jpg` (real scan; -000 through -099, never keying on -068).
  * - DROP `mailer-<campaignid>.jpg` and `content-<campaignid>.jpg` (advertiser art).
+ * - DROP any filename containing an underscore (advertiser art; real scans are
+ *   bare `<serial>-0NN.jpg` and never contain one — idea from
+ *   github.com/aneisch/informed-delivery-home-assistant).
  *
  * @param {string} filename
  * @return {'scan'|'campaign'|'other'}
@@ -588,6 +591,9 @@ function classifyAttachmentFilename_(filename) {
   if (!clean) return 'other';
 
   if (/^(?:mailer|content)-.+\.(?:jpe?g|png|gif)$/i.test(clean)) {
+    return 'campaign';
+  }
+  if (clean.indexOf('_') !== -1) {
     return 'campaign';
   }
   if (/^(?!mailer-|content-)[a-z0-9._-]+-0\d{2}\.jpe?g$/i.test(clean)) {
