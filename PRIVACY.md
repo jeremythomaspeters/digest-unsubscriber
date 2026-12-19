@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 17, 2026
+**Effective date:** December 19, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -21,9 +21,15 @@ If you choose to enter it, the add-on stores:
 
 - Your name and mailing address, so opt-out drafts can be
   filled in for you.
+- Your Gemini API key, only if you choose to set one up for the optional
+  email lookup (see below).
+- Verified email-lookup results, so a sender you have already looked up
+  does not need to be looked up again.
 
 That information is stored in Google Apps Script UserProperties, inside your
-own Google account. It is never sent to any external server.
+own Google account. It is never sent to any external server, except that
+your API key is sent to Google's Gemini API only when you tap the email
+lookup button (see below).
 
 ## Information the add-on reads
 
@@ -41,10 +47,28 @@ Doc, read as text, and then deleted. The OCR text and any address found in
 it are shown to you on a card so you can check them before trusting them.
 The image is never sent to any third-party service.
 
+## Optional email lookup
+
+When a sender has no known email contact, you can tap "Find contact email"
+to search the web for the company's published contact email. This feature
+is off unless you set it up yourself: it needs your own Gemini API key,
+which you enter on the add-on home card. Your key is stored in your own
+account settings and is only sent to Google's Gemini API when you tap the
+button.
+
+Only the sender name and the return address are sent, and only in that
+moment. The search finds a candidate email and the page it is published
+on; the add-on then fetches that page itself and only shows you the email
+if it actually appears on the company's own site. An email that cannot be
+verified this way is never shown as if it were real. Nothing is sent
+automatically, and no opt-out draft is created until you tap to use the
+email that was found.
+
 ## What the add-on does not do
 
-- **No external servers or APIs.** The add-on makes no calls to any server
-  outside Google's services.
+- **No external servers.** The add-on makes no calls to any server outside
+  Google's services, except for the optional email lookup above, which
+  calls Google's Gemini API with your own key and only when you tap it.
 - **No sharing.** Your information is not sold, rented, or shared with any
   third party.
 - **No ads or tracking.** The add-on contains no advertising and no

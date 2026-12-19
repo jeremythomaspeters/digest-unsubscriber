@@ -7,7 +7,7 @@
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project with **no external servers** and **no third-party APIs**. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account.
+> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project with **no external servers**. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy), and only offers an email it verifies on the company's own site.
 
 ## Privacy & Terms
 
@@ -26,7 +26,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
   2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
-- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory, and a match offers that sender's known email draft or opt-out page. No match means entering the company email yourself.
+- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory, and a match offers that sender's known email draft or opt-out page. No match means entering the company email yourself, or tapping **"Find contact email"** — an optional lookup (needs your own Gemini API key, set on the home card) that searches the web for the company's published contact email and only offers it if it is verified on the company's own site.
 - **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
 
 ---
@@ -40,6 +40,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 | `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
 | `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
 | `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
+| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key) and fetches the cited company page to verify a found email. Only used when you tap "Find contact email". |
 
 ---
 
@@ -67,7 +68,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 4. In the right-side Gmail add-on panel, click the **Digest Unsubscriber** icon.
 5. First open any **non-digest** email — confirm it shows the one-line notice that it only works on USPS Informed Delivery digests.
 6. Now open a real USPS Informed Delivery email (from `email.informeddelivery.usps.com`, subject starting with `"Your Daily Digest"`):
-   - Click **Authorize access** on first run and grant the 4 minimal permissions.
+   - Click **Authorize access** on first run and grant the 6 permissions.
    - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), any **JUNK** badges, and packages.
    - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** (known contact like AARP or Uline) or shows the return address and lets you enter a company email to draft to.
 
@@ -85,7 +86,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
    - In Cloud Console, go to **Google Auth platform / OAuth consent screen**.
    - Choose **External** (or **Internal** if only for a single Workspace org).
    - Fill in App name (`Digest Unsubscriber`), User support email, Developer contact email, and your Privacy Policy / Homepage URLs.
-   - Under **Scopes**, add only the 4 scopes from `appsscript.json`.
+   - Under **Scopes**, add only the 6 scopes from `appsscript.json`.
    - Submit for Google OAuth verification if publishing publicly (required for external users).
 
 3. **Create a Versioned Deployment**
@@ -96,5 +97,5 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 4. **Configure the Google Workspace Marketplace Listing**
    - In Cloud Console, open **APIs & Services > Google Workspace Marketplace SDK > App Configuration**.
    - Under **App Integration**, select **Google Workspace Add-on**, choose **Apps Script**, and paste the **Deployment ID**.
-   - Under **OAuth Scopes**, ensure the exact 4 scopes match `appsscript.json`.
+   - Under **OAuth Scopes**, ensure the exact 6 scopes match `appsscript.json`.
    - Fill out **Store Listing** (descriptions, screenshots of the add-on on a digest email, icons, support links) and click **Publish**.
