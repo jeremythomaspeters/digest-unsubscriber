@@ -121,6 +121,14 @@ const KNOWN_SENDER_DIRECTORY = [
     webUrl: 'https://amblerambulance.org/',
     mailingAddress: 'Community Ambulance Association of Ambler\n1414 E Butler Pike\nP.O. Box 98\nAmbler, PA 19002',
     notes: 'Local nonprofit ambulance association. support@amblerambulance.org is their published general email (also 215-643-6517).'
+  },
+  {
+    aliases: ['capital one', 'capitalone'],
+    displayName: 'Capital One',
+    email: '',
+    webUrl: 'https://www.optoutprescreen.com/',
+    mailingAddress: 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001',
+    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com or 1-888-567-8688 (the credit bureaus\' opt-out, 5 years online or permanent by mail). Direct postal-marketing opt-out: call Capital One at 1-888-817-2970. Return address verified from the Dec 18, 2026 envelope scan.'
   }
 ];
 
