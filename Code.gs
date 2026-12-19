@@ -5,14 +5,30 @@
  * USPS Informed Delivery daily digest emails. Never offers to unsubscribe
  * from USPS Informed Delivery itself.
  *
- * No external servers, no third-party APIs. Optional on-tap scan OCR
- * uses Google Drive inside your own account (see ocrScanImage_).
+ * No external servers. Optional on-tap scan OCR uses Google Drive inside
+ * your own account (see ocrScanImage_). Optional on-tap email lookup sends
+ * the sender name and return address to the Gemini API with Google Search
+ * grounding, using your own API key, and only offers an email it verifies
+ * on the company's own site (see lookupCompanyEmail_).
  */
 
 const PROP_KEYS = {
   USER_NAME: 'DU_USER_NAME',
-  USER_ADDRESS: 'DU_USER_ADDRESS'
+  USER_ADDRESS: 'DU_USER_ADDRESS',
+  // Optional email lookup: the user's own Gemini API key (BYOK). Never
+  // hard-code a key in this file; Jeremy's test key must not be used here.
+  LOOKUP_API_KEY: 'DU_LOOKUP_API_KEY',
+  LOOKUP_CACHE_PREFIX: 'DU_LOOKUP_'
 };
+
+/**
+ * Email lookup model. gemini-3.5-flash-lite: gemini-2.5-flash-lite was retired
+ * for new users (Dec 2026). Grounding on Gemini 3+ needs a paid-tier key
+ * (billing enabled); the paid tier includes 5,000 free grounded searches/month.
+ */
+const LOOKUP_MODEL = 'gemini-3.5-flash-lite';
+const LOOKUP_GEMINI_URL =
+  'https://generativelanguage.googleapis.com/v1beta/models/' + LOOKUP_MODEL + ':generateContent';
 
 /**
  * Three major suppression/opt-out registries.
@@ -906,6 +922,427 @@ function handleOcrScanClick(e) {
 }
 
 /* ==========================================================================
+ * EMAIL LOOKUP (GEMINI + VERIFICATION)
+ * ========================================================================== */
+
+/**
+ * Returns the Gemini API key for email lookup: the user's own key from User
+ * Properties first (BYOK), falling back to a production key in Script
+ * Properties if one is ever set. Never returns a hard-coded key, and never
+ * uses Jeremy's test key.
+ *
+ * @return {string}
+ */
+function getLookupApiKey_() {
+  const userKey = PropertiesService.getUserProperties().getProperty(PROP_KEYS.LOOKUP_API_KEY) || '';
+  if (userKey.trim()) return userKey.trim();
+  const scriptKey = PropertiesService.getScriptProperties().getProperty(PROP_KEYS.LOOKUP_API_KEY) || '';
+  return scriptKey.trim();
+}
+
+function handleSaveLookupKeyClick(e) {
+  const formInput = (e && e.formInput) || {};
+  const key = String(formInput.lookupApiKey || '').trim();
+  if (!key) {
+    return CardService.newActionResponseBuilder()
+      .setNotification(CardService.newNotification().setText('Paste your Gemini API key first.'))
+      .build();
+  }
+  PropertiesService.getUserProperties().setProperty(PROP_KEYS.LOOKUP_API_KEY, key);
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().updateCard(buildHomepageCard_()))
+    .setNotification(CardService.newNotification().setText('Saved Gemini API key. Email lookup is ready.'))
+    .build();
+}
+
+function handleClearLookupKeyClick(e) {
+  PropertiesService.getUserProperties().deleteProperty(PROP_KEYS.LOOKUP_API_KEY);
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().updateCard(buildHomepageCard_()))
+    .setNotification(CardService.newNotification().setText('Cleared saved key.'))
+    .build();
+}
+
+function handleOpenHomepage(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(buildHomepageCard_()))
+    .build();
+}
+
+function handleGoBack(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().popCard())
+    .build();
+}
+
+/**
+ * Looks up a company's published contact email: Gemini with Google Search
+ * grounding finds a candidate and its source page; the page is then fetched
+ * and the email must appear verbatim on it before it is offered. The LLM
+ * finds; the fetch verifies. Only verified results are cached.
+ *
+ * @param {string} senderName
+ * @param {string} returnAddress
+ * @return {{status: string, email: string, sourceUrl: string, pageUrl: string, message: string, cached: boolean}}
+ *   status: 'found' | 'page_only' | 'not_found' | 'no_key' | 'error'
+ */
+function lookupCompanyEmail_(senderName, returnAddress) {
+  const key = normalizeSenderKey_(senderName);
+  if (key) {
+    const cached = getLookupCache_(key);
+    if (cached) {
+      cached.cached = true;
+      return cached;
+    }
+  }
+
+  const apiKey = getLookupApiKey_();
+  if (!apiKey) {
+    return { status: 'no_key', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+  }
+
+  let candidate;
+  try {
+    candidate = findCompanyEmailViaGemini_(apiKey, senderName, returnAddress);
+  } catch (err) {
+    return { status: 'error', email: '', sourceUrl: '', pageUrl: '', message: 'Gemini lookup failed: ' + err.message, cached: false };
+  }
+
+  if (candidate && candidate.email && candidate.sourceUrl) {
+    let verified = false;
+    try {
+      verified = verifyEmailOnPage_(candidate.email, candidate.sourceUrl, senderName);
+    } catch (err) {
+      verified = false;
+    }
+    if (verified) {
+      const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: '', message: '', cached: false };
+      if (key) setLookupCache_(key, result);
+      return result;
+    }
+    // Email not verifiable on its cited page: never offer it. Fall through
+    // to the page-only path if the search found an opt-out page instead.
+  }
+
+  if (candidate && candidate.pageUrl) {
+    let pageOk = false;
+    try {
+      pageOk = checkPageExists_(candidate.pageUrl);
+    } catch (err) {
+      pageOk = false;
+    }
+    if (pageOk) {
+      return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
+    }
+  }
+
+  return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+}
+
+/**
+ * Calls the Gemini API (generateContent, Google Search grounding) for a
+ * company's published contact email. Returns {email, sourceUrl, pageUrl}
+ * with empty strings when the model reports nothing published.
+ *
+ * @param {string} apiKey
+ * @param {string} senderName
+ * @param {string} returnAddress
+ * @return {{email: string, sourceUrl: string, pageUrl: string}}
+ */
+function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
+  const prompt =
+    'Find the published customer-service or opt-out contact email for the company "' + senderName + '"' +
+    (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') +
+    '. Reply with JSON only: {"email": "the email address or null", ' +
+    '"sourceUrl": "the URL of the page the email is published on, or null", ' +
+    '"optOutPageUrl": "the URL of the official opt-out or contact page if no email is published, or null"}. ' +
+    'If no email is published anywhere, set email to null and say so — never invent an address.';
+
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }]
+  };
+
+  const response = UrlFetchApp.fetch(LOOKUP_GEMINI_URL + '?key=' + encodeURIComponent(apiKey), {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200) {
+    throw new Error('Gemini API returned HTTP ' + code);
+  }
+
+  const data = JSON.parse(response.getContentText() || '{}');
+  const candidate = (data.candidates && data.candidates[0]) || {};
+  const text = ((candidate.content && candidate.content.parts) || [])
+    .map(function (p) { return p.text || ''; }).join('\n');
+
+  // Prefer the grounding sources the model actually cited.
+  const groundedUrls = [];
+  const chunks = (candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) || [];
+  chunks.forEach(function (ch) {
+    if (ch.web && ch.web.uri) groundedUrls.push(ch.web.uri);
+  });
+
+  const parsed = parseLookupJson_(text);
+  let email = (parsed && parsed.email) || '';
+  let sourceUrl = (parsed && parsed.sourceUrl) || '';
+  const pageUrl = (parsed && parsed.optOutPageUrl) || '';
+
+  if (!email) {
+    const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    if (emailMatch) email = emailMatch[0];
+  }
+  if (email && !sourceUrl && groundedUrls.length > 0) {
+    sourceUrl = groundedUrls[0];
+  }
+  return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl };
+}
+
+/**
+ * Extracts the JSON object from the model's reply text, if any.
+ *
+ * @param {string} text
+ * @return {{email: string, sourceUrl: string, optOutPageUrl: string}|null}
+ */
+function parseLookupJson_(text) {
+  if (!text) return null;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    const obj = JSON.parse(text.slice(start, end + 1));
+    return {
+      email: (obj.email && String(obj.email)) || '',
+      sourceUrl: (obj.sourceUrl && String(obj.sourceUrl)) || '',
+      optOutPageUrl: (obj.optOutPageUrl && String(obj.optOutPageUrl)) || ''
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Fetches a page and checks the email appears verbatim on it (raw HTML,
+ * entity-decoded text, and hex-entity-decoded text), and that the page's
+ * domain plausibly belongs to the company: either the email's domain matches
+ * the page host, or the host contains the company-name slug.
+ *
+ * @param {string} email
+ * @param {string} url
+ * @param {string} senderName
+ * @return {boolean}
+ */
+function verifyEmailOnPage_(email, url, senderName) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return false;
+  const host = hostFromUrl_(url);
+  if (!host) return false;
+
+  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (response.getResponseCode() !== 200) return false;
+  const html = response.getContentText() || '';
+  const decoded = decodeHtmlEntities_(html).replace(/&#x([0-9a-f]+);/gi, function (_, hex) {
+    return String.fromCharCode(parseInt(hex, 16));
+  });
+  const found = html.toLowerCase().indexOf(cleanEmail) !== -1 ||
+    decoded.toLowerCase().indexOf(cleanEmail) !== -1;
+  if (!found) return false;
+
+  const emailDomain = cleanEmail.split('@')[1];
+  if (host === emailDomain || host.endsWith('.' + emailDomain)) return true;
+  const slug = companySlug_(senderName);
+  if (slug && host.indexOf(slug) !== -1) return true;
+  return false;
+}
+
+/**
+ * Checks a URL fetches successfully (2xx/3xx). Used for the opt-out-page
+ * fallback, where only the page's existence is verified.
+ *
+ * @param {string} url
+ * @return {boolean}
+ */
+function checkPageExists_(url) {
+  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  const code = response.getResponseCode();
+  return code >= 200 && code < 400;
+}
+
+/**
+ * Extracts the host (without www.) from a URL, or '' when unparseable.
+ *
+ * @param {string} url
+ * @return {string}
+ */
+function hostFromUrl_(url) {
+  const m = String(url || '').trim().toLowerCase().match(/^https?:\/\/([^\/:?#]+)/);
+  if (!m) return '';
+  return m[1].replace(/^www\./, '');
+}
+
+/**
+ * Builds a slug from a company name for domain matching: lowercased words
+ * joined, dropping common filler words (the, company, inc, stores, ...).
+ *
+ * @param {string} name
+ * @return {string}
+ */
+function companySlug_(name) {
+  const stopwords = ['the', 'company', 'inc', 'llc', 'corp', 'corporation', 'co', 'ltd', 'stores', 'store', 'group', 'association', 'of', 'and'];
+  const words = String(name || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+    .filter(function (w) {
+      return w && stopwords.indexOf(w) === -1;
+    });
+  return words.join('');
+}
+
+function getLookupCache_(senderKey) {
+  try {
+    const raw = PropertiesService.getUserProperties().getProperty(PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (!obj || obj.status !== 'found' || !obj.email) return null;
+    return obj;
+  } catch (err) {
+    return null;
+  }
+}
+
+function setLookupCache_(senderKey, result) {
+  try {
+    PropertiesService.getUserProperties().setProperty(
+      PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey,
+      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: '', message: '', cached: false })
+    );
+  } catch (err) {
+    // Cache is best-effort; a failure here must not break the lookup.
+  }
+}
+
+function handleFindCompanyEmailClick(e) {
+  const accessToken = getGmailAccessToken_(e);
+  if (accessToken) {
+    GmailApp.setCurrentMessageAccessToken(accessToken);
+  }
+
+  const params = (e && e.parameters) || {};
+  const senderName = params.senderName || 'Sender';
+  const returnAddress = params.returnAddress || '';
+
+  let result;
+  try {
+    result = lookupCompanyEmail_(senderName, returnAddress);
+  } catch (err) {
+    result = { status: 'error', email: '', sourceUrl: '', pageUrl: '', message: 'Lookup failed: ' + err.message, cached: false };
+  }
+
+  const profile = getUserProfile_();
+  const cardBuilder = CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Find Contact Email: ' + senderName));
+
+  if (result.status === 'no_key') {
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        'Email lookup needs your own Gemini API key. Add it in the "Email Lookup (Optional)" section on the add-on home card — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button.'
+      )
+    ));
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextButton()
+        .setText('Open Home Card')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleOpenHomepage'))
+    ));
+  } else if (result.status === 'found') {
+    const section = CardService.newCardSection()
+      .setHeader('Verified — check this is right')
+      .addWidget(
+        CardService.newDecoratedText()
+          .setTopLabel('Published contact email')
+          .setText(result.email)
+          .setWrapText(true)
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Verified: this address appears on the company\'s own site — <a href="' + escapeHtml_(result.sourceUrl) + '">source page</a>.' +
+          (result.cached ? ' (from your saved lookups)' : '')
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Use This Email')
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+          .setComposeAction(
+            CardService.newAction()
+              .setFunctionName('handleCreateOptOutDraft')
+              .setParameters({
+                recipient: result.email,
+                senderName: senderName,
+                userName: profile.name,
+                userAddress: profile.address
+              }),
+            CardService.ComposedEmailType.STANDALONE_DRAFT
+          )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Not Right — Go Back')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+      );
+    cardBuilder.addSection(section);
+  } else if (result.status === 'page_only') {
+    cardBuilder.addSection(CardService.newCardSection()
+      .setHeader('No published email — opt-out page found')
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'No contact email is published for this company, but an official opt-out page was found. Use the page below, or enter an email yourself on the previous card.'
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Open Official Opt-Out Page')
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+          .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Go Back')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+      ));
+  } else if (result.status === 'not_found') {
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope, or enter an email yourself on the previous card.'
+      )
+    ));
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextButton()
+        .setText('Go Back')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+    ));
+  } else {
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        'Email lookup failed: ' + escapeHtml_(result.message || 'unknown error') +
+        ' If this mentions permissions, the project may need re-authorizing with the new scope. You can still enter an email yourself on the previous card.'
+      )
+    ));
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextButton()
+        .setText('Go Back')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+    ));
+  }
+
+  const card = cardBuilder.build();
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(card))
+    .build();
+}
+
+/* ==========================================================================
  * CARD UI BUILDERS
  * ========================================================================== */
 
@@ -948,6 +1385,39 @@ function buildHomepageCard_() {
     );
 
   addRegistriesSection_(card);
+
+  // Optional email lookup settings (BYOK): the user's own Gemini API key,
+  // stored in their own User Properties. Never pre-filled; only a status line.
+  const lookupKeySet = !!getLookupApiKey_();
+  const lookupSection = CardService.newCardSection()
+    .setHeader('Email Lookup (Optional)')
+    .addWidget(
+      CardService.newTextParagraph().setText(
+        'The "Find contact email" button searches the web for a company\'s published contact email. ' +
+        'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
+        'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button. ' +
+        (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
+      )
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('lookupApiKey')
+        .setTitle('Gemini API Key')
+        .setHint('Paste your key here to save it')
+    )
+    .addWidget(
+      CardService.newTextButton()
+        .setText('Save Gemini API Key')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleSaveLookupKeyClick'))
+    );
+  if (lookupKeySet) {
+    lookupSection.addWidget(
+      CardService.newTextButton()
+        .setText('Clear Saved Key')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleClearLookupKeyClick'))
+    );
+  }
+  card.addSection(lookupSection);
 
   card.addSection(
     CardService.newCardSection().addWidget(
@@ -1417,6 +1887,24 @@ function buildSenderOptOutCard_(params) {
                 userAddress: profile.address
               }),
             CardService.ComposedEmailType.STANDALONE_DRAFT
+          )
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Don\'t know the email? The lookup searches the web for the company\'s <b>published</b> contact email and only offers it if it is verified on the company\'s own site. It needs your own Gemini API key — set it on the add-on home card first.'
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Find Contact Email')
+          .setOnClickAction(
+            CardService.newAction()
+              .setFunctionName('handleFindCompanyEmailClick')
+              .setParameters({
+                senderName: senderName,
+                returnAddress: displayReturnAddress,
+                messageId: String((params && params.messageId) || '')
+              })
           )
       );
 

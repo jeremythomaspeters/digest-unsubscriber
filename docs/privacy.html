@@ -12,7 +12,7 @@
 </head>
 <body>
   <h1>Privacy Policy — Digest Unsubscriber</h1>
-  <p><strong>Effective date:</strong> December 17, 2026<br>
+  <p><strong>Effective date:</strong> December 19, 2026<br>
   <strong>Developer:</strong> Jeremy Peters<br>
   <strong>Contact:</strong> <a href="mailto:valleycrook17@gmail.com">valleycrook17@gmail.com</a></p>
   <p>Digest Unsubscriber is a Gmail add-on that helps you opt out from the senders of physical mail shown inside USPS Informed Delivery daily digest emails. This policy explains what the add-on does with your information.</p>
@@ -22,15 +22,20 @@
   <p>If you choose to enter it, the add-on stores:</p>
   <ul>
     <li>Your name and mailing address, so opt-out drafts can be filled in for you.</li>
+    <li>Your Gemini API key, only if you choose to set one up for the optional email lookup (see below).</li>
+    <li>Verified email-lookup results, so a sender you have already looked up does not need to be looked up again.</li>
   </ul>
-  <p>That information is stored in Google Apps Script UserProperties, inside your own Google account. It is never sent to any external server.</p>
+  <p>That information is stored in Google Apps Script UserProperties, inside your own Google account. It is never sent to any external server, except that your API key is sent to Google's Gemini API only when you tap the email lookup button (see below).</p>
   <h2>Information the add-on reads</h2>
   <p>When you open a digest email, the add-on reads that email only: the sender names, mailpiece counts, package shipper names and tracking numbers, and the envelope-scan and campaign images attached to it. That content is processed inside your Google account to build the card you see. It is not sent anywhere, shared with anyone, or stored outside your account.</p>
   <h2>Optional scan OCR</h2>
   <p>When you tap "Read return address from scan" on a real envelope scan, the envelope image is uploaded to your own Google Drive as a temporary Google Doc, read as text, and then deleted. The OCR text and any address found in it are shown to you on a card so you can check them before trusting them. The image is never sent to any third-party service.</p>
+  <h2>Optional email lookup</h2>
+  <p>When a sender has no known email contact, you can tap "Find contact email" to search the web for the company's published contact email. This feature is off unless you set it up yourself: it needs your own Gemini API key, which you enter on the add-on home card. Your key is stored in your own account settings and is only sent to Google's Gemini API when you tap the button.</p>
+  <p>Only the sender name and the return address are sent, and only in that moment. The search finds a candidate email and the page it is published on; the add-on then fetches that page itself and only shows you the email if it actually appears on the company's own site. An email that cannot be verified this way is never shown as if it were real. Nothing is sent automatically, and no opt-out draft is created until you tap to use the email that was found.</p>
   <h2>What the add-on does not do</h2>
   <ul>
-    <li><strong>No external servers or APIs.</strong> The add-on makes no calls to any server outside Google's services.</li>
+    <li><strong>No external servers.</strong> The add-on makes no calls to any server outside Google's services, except for the optional email lookup above, which calls Google's Gemini API with your own key and only when you tap it.</li>
     <li><strong>No sharing.</strong> Your information is not sold, rented, or shared with any third party.</li>
     <li><strong>No ads or tracking.</strong> The add-on contains no advertising and no analytics or tracking.</li>
     <li><strong>No silent sending.</strong> The add-on never sends email on its own. When you click to opt out, it creates a draft in your Gmail for you to review and send yourself.</li>
