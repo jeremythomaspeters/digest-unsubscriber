@@ -278,6 +278,11 @@ function parseDigestMessage_(message) {
  */
 function testParseDigestHtml(sampleHtml) {
   if (!sampleHtml || typeof sampleHtml !== 'string') {
+    // Run directly from the IDE with no arguments: use the built-in sample
+    // digest instead of throwing.
+    sampleHtml = getSampleDigestHtml_();
+  }
+  if (!sampleHtml || typeof sampleHtml !== 'string') {
     throw new Error('testParseDigestHtml requires a non-empty HTML string.');
   }
   return parseDigestHtml(sampleHtml, {}, {});
