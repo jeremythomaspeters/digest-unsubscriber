@@ -855,6 +855,24 @@ function handleOcrScanClick(e) {
   }
 
   var params = (e && e.parameters) || {};
+  if (!params.messageId) {
+    // No message attached: this happens when the function is run directly
+    // from the editor's function dropdown, where there is no event object
+    // and no button parameters. ocrScanByFilename_ would throw the cryptic
+    // "Invalid argument: messageId" from getMessageById — say so plainly
+    // instead.
+    var noMessageCard = CardService.newCardBuilder()
+      .setHeader(CardService.newCardHeader().setTitle('Scan OCR'))
+      .addSection(CardService.newCardSection().addWidget(
+        CardService.newTextParagraph().setText(
+          'No digest message attached to this button. Open a real digest email in Gmail and tap "Read return address from scan" there — running this function directly from the editor has no message to read.'
+        )
+      ))
+      .build();
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(noMessageCard))
+      .build();
+  }
   var result = ocrScanByFilename_(params.messageId, params.scanFilename);
   var text;
   if (result.error) {
