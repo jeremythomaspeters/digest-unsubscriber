@@ -2107,10 +2107,12 @@ function handleCreateOptOutDraft(e) {
     // the editor's function dropdown, where there is no event object.
     // GmailApp.createDraft would fail with the cryptic
     // "Access denied: Missing access token for authorization. Request:
-    // MailboxService.CreateDraft" — fail fast with a plain message instead.
-    // A compose action must return a draft, so there is no card to show
-    // here; the thrown message is what the editor log shows.
-    throw new Error('No Gmail access token. Open a digest email in Gmail and tap the opt-out button there — running this function directly from the editor has no message or authorization to create a draft with.');
+    // MailboxService.CreateDraft" — so don't even try. A compose action
+    // must return a draft and has no card to show, so just log a plain
+    // note and return without an error; the editor run then completes
+    // cleanly instead of showing a red error.
+    Logger.log('No Gmail access token. Open a digest email in Gmail and tap the opt-out button there — running this function directly from the editor has no message or authorization to create a draft with.');
+    return null;
   }
   GmailApp.setCurrentMessageAccessToken(accessToken);
 
