@@ -55,11 +55,10 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
    - Open `Code.gs`, delete its contents, and paste `Code.gs` from this repo.
 5. Click **Save** (`Ctrl+S` / `Cmd+S`).
 
-### 2. Verify Parsing Offline (Test Mode)
+### 2. Verify Parsing Offline
 Before opening Gmail, you can verify HTML parsing without touching any messages or sending anything:
 1. In the Apps Script editor toolbar, select `runSampleDigestTest` and click **Run** (accepting the authorization prompt if asked, or just inspect the execution log).
 2. View **Execution log** to inspect the parsed `counts`, `mailpieces` (`scan` vs `campaign`, `isJunk`, `senderName`), `droppedCampaignImages`, and `packages`.
-3. You can also test any pasted HTML in Gmail directly via the add-on's **Test Mode** button.
 
 ### 3. Test Deployment in Gmail (With a Real Digest)
 1. In Apps Script, click **Deploy > Test deployments**.
