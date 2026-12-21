@@ -216,7 +216,7 @@ function isInformedDeliveryDigest_(from, subject) {
 }
 
 /* ==========================================================================
- * DIGEST PARSING & TEST MODE
+ * DIGEST PARSING & PARSER TESTS
  * ========================================================================== */
 
 /**
@@ -1442,14 +1442,6 @@ function buildHomepageCard_() {
   }
   card.addSection(lookupSection);
 
-  card.addSection(
-    CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Test Mode (Paste Digest HTML)')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleOpenTestMode'))
-    )
-  );
-
   return card.build();
 }
 
@@ -1615,7 +1607,7 @@ function buildDigestCard_(digestData, messageMeta) {
   // Registries section
   addRegistriesSection_(card);
 
-  // Profile & Test Mode footer section
+  // Profile footer section
   const profile = getUserProfile_();
   const settingsSection = CardService.newCardSection()
     .setHeader('Your Saved Info & Tools');
@@ -1636,20 +1628,12 @@ function buildDigestCard_(digestData, messageMeta) {
   }
 
   settingsSection.addWidget(
-    CardService.newButtonSet()
-      .addButton(
-        CardService.newTextButton()
-          .setText(profile.name ? 'Edit Name & Address' : 'Set Name & Address')
-          .setOnClickAction(
-            CardService.newAction()
-              .setFunctionName('handleOpenEditProfile')
-              .setParameters({ messageId: String(messageMeta.messageId || '') })
-          )
-      )
-      .addButton(
-        CardService.newTextButton()
-          .setText('Test Mode')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleOpenTestMode'))
+    CardService.newTextButton()
+      .setText(profile.name ? 'Edit Name & Address' : 'Set Name & Address')
+      .setOnClickAction(
+        CardService.newAction()
+          .setFunctionName('handleOpenEditProfile')
+          .setParameters({ messageId: String(messageMeta.messageId || '') })
       )
   );
 
@@ -1946,90 +1930,6 @@ function buildSenderOptOutCard_(params) {
   return card.build();
 }
 
-/**
- * Builds the Test Mode card where sample digest HTML can be pasted and parsed locally.
- *
- * @param {string=} sampleHtml
- * @param {Object=} parsedResult
- * @return {CardService.Card}
- */
-function buildTestModeCard_(sampleHtml, parsedResult) {
-  const card = CardService.newCardBuilder()
-    .setHeader(
-      CardService.newCardHeader()
-        .setTitle('Test Mode — HTML Parser')
-        .setSubtitle('Verify parsing locally without sending anything')
-    );
-
-  const inputSection = CardService.newCardSection()
-    .addWidget(
-      CardService.newTextParagraph().setText(
-        'Paste raw USPS Informed Delivery digest HTML below (or load the built-in sample) to verify mailpiece, scan/campaign, junk, and package parsing.'
-      )
-    )
-    .addWidget(
-      CardService.newTextInput()
-        .setFieldName('sampleDigestHtml')
-        .setTitle('Sample Digest HTML')
-        .setMultiline(true)
-        .setValue(sampleHtml || '')
-    )
-    .addWidget(
-      CardService.newButtonSet()
-        .addButton(
-          CardService.newTextButton()
-            .setText('Parse Sample HTML')
-            .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-            .setOnClickAction(CardService.newAction().setFunctionName('handleRunTestModeParse'))
-        )
-        .addButton(
-          CardService.newTextButton()
-            .setText('Load Built-In Sample')
-            .setOnClickAction(CardService.newAction().setFunctionName('handleLoadBuiltInSample'))
-        )
-    );
-
-  card.addSection(inputSection);
-
-  if (parsedResult) {
-    const outSection = CardService.newCardSection()
-      .setHeader('Parsed Output')
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          '<b>Counts:</b> ' + parsedResult.counts.mailpieces + ' mailpieces, ' +
-          parsedResult.counts.packages + ' packages<br>' +
-          '<b>Dropped Campaign Art:</b> ' +
-          escapeHtml_(parsedResult.droppedCampaignImages.join(', ') || 'None')
-        )
-      );
-
-    for (let i = 0; i < parsedResult.mailpieces.length; i++) {
-      const p = parsedResult.mailpieces[i];
-      outSection.addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel((p.isRealScan ? 'REAL SCAN' : 'CAMPAIGN') + (p.isJunk ? ' • JUNK' : ''))
-          .setText(escapeHtml_(p.senderName) + (p.scanFilename ? ' [' + escapeHtml_(p.scanFilename) + ']' : ''))
-          .setBottomLabel(p.junkReasons.length ? escapeHtml_(p.junkReasons.join('; ')) : '')
-          .setWrapText(true)
-      );
-    }
-
-    for (let j = 0; j < parsedResult.packages.length; j++) {
-      const pkg = parsedResult.packages[j];
-      outSection.addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel('PACKAGE: ' + escapeHtml_(pkg.shipper))
-          .setText(escapeHtml_(pkg.trackingNumber))
-          .setWrapText(true)
-      );
-    }
-
-    card.addSection(outSection);
-  }
-
-  return card.build();
-}
-
 /* ==========================================================================
  * ACTION HANDLERS
  * ========================================================================== */
@@ -2133,34 +2033,8 @@ function handleCreateOptOutDraft(e) {
     .build();
 }
 
-function handleOpenTestMode(e) {
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(buildTestModeCard_('', null)))
-    .build();
-}
 
-function handleLoadBuiltInSample(e) {
-  const sampleHtml = getSampleDigestHtml_();
-  const parsed = testParseDigestHtml(sampleHtml);
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildTestModeCard_(sampleHtml, parsed)))
-    .build();
-}
 
-function handleRunTestModeParse(e) {
-  const formInput = (e && e.formInput) || {};
-  const sampleHtml = String(formInput.sampleDigestHtml || '');
-  if (!sampleHtml.trim()) {
-    return CardService.newActionResponseBuilder()
-      .setNotification(CardService.newNotification().setText('Paste sample digest HTML first, or click Load Built-In Sample.'))
-      .build();
-  }
-
-  const parsed = testParseDigestHtml(sampleHtml);
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildTestModeCard_(sampleHtml, parsed)))
-    .build();
-}
 
 /* ==========================================================================
  * TEMPLATES, DIRECTORY & STORAGE HELPERS
@@ -2318,7 +2192,7 @@ function escapeRegex_(str) {
 }
 
 /**
- * Built-in realistic USPS Informed Delivery digest HTML fixture for Test Mode.
+ * Built-in realistic USPS Informed Delivery digest HTML fixture for the parser test helpers (testParseDigestHtml / runSampleDigestTest).
  */
 function getSampleDigestHtml_() {
   return [
