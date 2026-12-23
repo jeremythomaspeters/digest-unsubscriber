@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 19, 2026
+**Effective date:** December 23, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -14,6 +14,31 @@ When you open a USPS Informed Delivery daily digest email in Gmail, the
 add-on reads that digest and shows you its senders, so you can ask a sender
 to stop mailing you.
 It never offers to unsubscribe you from USPS Informed Delivery itself.
+
+## Permissions the add-on requests
+
+The add-on requests these six permissions, and uses each one only as
+described in this policy:
+
+- **Run as a Gmail add-on** — lets the add-on open when you open an email
+  in Gmail.
+- **View your email messages when the add-on is running** — lets the add-on
+  read the digest email you have open, as described in "Information the
+  add-on reads" below.
+- **Manage drafts and send emails when you interact with the add-on** —
+  lets the add-on create opt-out drafts for you to review and send
+  yourself. It never sends email on its own.
+- **View and manage data associated with the application** — lets the
+  add-on store your name, address, Gemini API key, and verified
+  email-lookup results in your own account settings, as described in
+  "Information the add-on stores" below.
+- **Create new files or change existing files that you open with this
+  app** — lets the optional scan OCR upload an envelope image to your own
+  Google Drive as a temporary document, read it as text, and delete it,
+  as described in "Optional scan OCR" below.
+- **Connect to an external service** — lets the optional email lookup call
+  Google's Gemini API, only when you tap the button, as described in
+  "Optional email lookup" below.
 
 ## Information the add-on stores
 
