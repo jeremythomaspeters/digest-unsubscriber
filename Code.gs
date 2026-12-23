@@ -1421,18 +1421,23 @@ function buildHomepageCard_() {
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
       )
-    )
-    .addWidget(
-      CardService.newTextInput()
-        .setFieldName('lookupApiKey')
-        .setTitle('Gemini API Key')
-        .setHint('Paste your key here to save it')
-    )
-    .addWidget(
-      CardService.newTextButton()
-        .setText('Save Gemini API Key')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleSaveLookupKeyClick'))
     );
+  // Once a key is saved, hide the input box and Save button — there is
+  // nothing left to type. Clear Saved Key stays so the key can be removed.
+  if (!lookupKeySet) {
+    lookupSection
+      .addWidget(
+        CardService.newTextInput()
+          .setFieldName('lookupApiKey')
+          .setTitle('Gemini API Key')
+          .setHint('Paste your key here to save it')
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Save Gemini API Key')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleSaveLookupKeyClick'))
+      );
+  }
   if (lookupKeySet) {
     lookupSection.addWidget(
       CardService.newTextButton()
