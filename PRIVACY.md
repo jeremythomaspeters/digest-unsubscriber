@@ -85,15 +85,22 @@ Only the sender name and the return address are sent, and only in that
 moment. The search finds a candidate email and the page it is published
 on; the add-on then fetches that page itself and only shows you the email
 if it actually appears on the company's own site. An email that cannot be
-verified this way is never shown as if it were real. Nothing is sent
-automatically, and no opt-out draft is created until you tap to use the
-email that was found.
+verified this way is never shown as if it were real: if the address is on
+the page but the page cannot be tied to the company, it is shown labeled
+unverified instead. When no email is published, the add-on fetches the
+official opt-out page the search found only to check that the page
+exists. A saved lookup is re-checked against its source page before it
+is shown again. Nothing is sent automatically, and no opt-out draft is
+created until you tap to use the email that was found.
 
 ## What the add-on does not do
 
 - **No external servers.** The add-on makes no calls to any server outside
   Google's services, except for the optional email lookup above, which
-  calls Google's Gemini API with your own key and only when you tap it.
+  calls Google's Gemini API with your own key and only when you tap it,
+  and fetches the company's published page to verify a found email (or
+  checks that the official opt-out page exists when no email is
+  published).
 - **No sharing.** Your information is not sold, rented, or shared with any
   third party.
 - **No ads or tracking.** The add-on contains no advertising and no
