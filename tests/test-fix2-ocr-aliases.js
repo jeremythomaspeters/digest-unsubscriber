@@ -4,7 +4,12 @@
 // match it: "SAVE 20% today" matched Save/Valassis, "Giant savings
 // inside" matched Giant, and "Ana Lopez" matched DMAchoice. The digest
 // sender-name path keeps the full alias list (a short name, not free
-// text) — that scoping is deliberate and asserted below.
+// text) — but the short generic aliases (save, giant, spectrum, ana)
+// only match when the whole digest name equals the alias, so "Save the
+// Children", "Giant Eagle", "Spectrum Health" and "Ana Lopez" no longer
+// match the wrong company. "Spectrum" also left the OCR alias list:
+// "Full Spectrum Lawn Care" matched Spectrum, so OCR now relies on
+// "Charter Communications", Spectrum's parent company.
 //
 // Run with: node tests/test-fix2-ocr-aliases.js
 const h = require('./harness');
@@ -38,12 +43,29 @@ check('OCR "Community Ambulance Association of Ambler" matches Ambler Ambulance'
 check('OCR "Capital One" matches Capital One',
   ocr('Capital One') && ocr('Capital One').displayName === 'Capital One');
 check('OCR unrelated text matches nothing', ocr('First National Bank statement enclosed') === null);
+// "Spectrum" on its own is not a distinctive OCR alias any more:
+// it matched "Full Spectrum Lawn Care". The parent company name is.
+check('OCR "Full Spectrum Lawn Care" does not match Spectrum', ocr('Full Spectrum Lawn Care') === null);
+check('OCR "Spectrum Internet bill enclosed" does not match Spectrum', ocr('Spectrum Internet bill enclosed') === null);
+check('OCR "Charter Communications" matches Spectrum',
+  ocr('Charter Communications') && ocr('Charter Communications').displayName.indexOf('Spectrum') === 0);
 
-// The digest sender-name path is unchanged by design.
+// The digest sender-name path: short generic aliases need the whole
+// name to equal the alias, so other companies with the same word in
+// their name no longer match the wrong company.
+check('digest name "Save the Children" does not match Save/Valassis', digestName('Save the Children') === null);
+check('digest name "Giant Eagle" does not match Giant', digestName('Giant Eagle') === null);
+check('digest name "Spectrum Health" does not match Spectrum', digestName('Spectrum Health') === null);
+check('digest name "Ana Lopez" does not match DMAchoice', digestName('Ana Lopez') === null);
+// The exact names still match.
 check('digest name "Valpak" still matches', digestName('Valpak') && digestName('Valpak').displayName.indexOf('Valpak') === 0);
 check('digest name "Giant" still matches', digestName('Giant') && digestName('Giant').displayName.indexOf('Giant Food Stores') === 0);
 check('digest name "Save" still matches', digestName('Save') && digestName('Save').displayName.indexOf('Save / Valassis') === 0);
-check('digest name "Ana Lopez" still matches DMAchoice (digest path unchanged)',
-  digestName('Ana Lopez') && digestName('Ana Lopez').displayName.indexOf('DMAchoice') === 0);
+check('digest name "Spectrum" still matches', digestName('Spectrum') && digestName('Spectrum').displayName.indexOf('Spectrum') === 0);
+check('digest name "Ana" still matches DMAchoice', digestName('Ana') && digestName('Ana').displayName.indexOf('DMAchoice') === 0);
+check('digest name "Giant Food" still matches Giant (longer alias)',
+  digestName('Giant Food') && digestName('Giant Food').displayName.indexOf('Giant Food Stores') === 0);
+check('digest name "Charter Communications" still matches Spectrum',
+  digestName('Charter Communications') && digestName('Charter Communications').displayName.indexOf('Spectrum') === 0);
 
 finish('fix 2 (OCR aliases)');
