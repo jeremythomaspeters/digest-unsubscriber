@@ -18,6 +18,12 @@ const BLOG_PAGE = '<html><head><title>Random Blog</title></head><body>Contact th
 const BLOG_ABOUT_ACME = '<html><head><title>Acme review</title></head><body>We reviewed Acme products. Contact us at help@random-blog.com.</body></html>';
 const GIANT_PAGE = '<html><body>Giant Food Stores privacy center. Write to info@giantfoodstores.com.</body></html>';
 const REMOVED_PAGE = '<html><body>Acme Corp — our contact page has moved.</body></html>';
+const BANKRATE_PAGE = '<html><body>Bankrate — compare bank rates. Email us at help@bankrate.com.</body></html>';
+const GAZETTE_PAGE = '<html><body>Capital Gazette news. Contact help@capitalgazette.com.</body></html>';
+const REMOVALS_PAGE = '<html><body>American Removals — moving company. Email help@american-removals.com.</body></html>';
+const CAPITAL_ONE_PAGE = '<html><body>Capital One — contact us at help@capitalone.com.</body></html>';
+const ACS_PAGE = '<html><body>American Cancer Society — contact us at help@american-cancer-society.org.</body></html>';
+const FNB_PAGE = '<html><body>First National Bank — contact us at help@firstnationalbank.com.</body></html>';
 
 setPage('https://acme.com/contact', 200, ACME_PAGE);
 setPage('https://random-blog.com/contact', 200, BLOG_PAGE);
@@ -26,6 +32,12 @@ setPage('https://giantfoodstores.com/privacy-center', 200, GIANT_PAGE);
 setPage('https://acme.com/removed', 200, REMOVED_PAGE);
 setPage('https://acme.com/old', 404, '');
 setPage('https://support.acme.com/help', 200, ACME_PAGE);
+setPage('https://bankrate.com/contact', 200, BANKRATE_PAGE);
+setPage('https://capitalgazette.com/contact', 200, GAZETTE_PAGE);
+setPage('https://american-removals.com/contact', 200, REMOVALS_PAGE);
+setPage('https://capitalone.com/contact', 200, CAPITAL_ONE_PAGE);
+setPage('https://american-cancer-society.org/contact', 200, ACS_PAGE);
+setPage('https://firstnationalbank.com/contact', 200, FNB_PAGE);
 
 // The review's example: the email is on the page, but the page is not Acme's.
 check('help@random-blog.com for Acme is unverified, not verified',
@@ -40,6 +52,22 @@ check('help@acme.com on support.acme.com verifies',
   h.verifyEmailOnPage_('help@acme.com', 'https://support.acme.com/help', 'Acme') === 'verified');
 check('info@giantfoodstores.com on giantfoodstores.com verifies',
   h.verifyEmailOnPage_('info@giantfoodstores.com', 'https://giantfoodstores.com/privacy-center', 'Giant Food Stores') === 'verified');
+// Round 2: a single shared word in the host is not enough — the
+// registered domain must match the whole company name.
+check('help@bankrate.com for First National Bank is unverified',
+  h.verifyEmailOnPage_('help@bankrate.com', 'https://bankrate.com/contact', 'First National Bank') === 'unverified');
+check('help@capitalgazette.com for Capital One is unverified',
+  h.verifyEmailOnPage_('help@capitalgazette.com', 'https://capitalgazette.com/contact', 'Capital One') === 'unverified');
+check('help@american-removals.com for American Cancer Society is unverified',
+  h.verifyEmailOnPage_('help@american-removals.com', 'https://american-removals.com/contact', 'American Cancer Society') === 'unverified');
+// Positive controls: the whole company name as the registered domain
+// (hyphens stripped) still verifies.
+check('help@capitalone.com on capitalone.com verifies',
+  h.verifyEmailOnPage_('help@capitalone.com', 'https://capitalone.com/contact', 'Capital One') === 'verified');
+check('help@firstnationalbank.com on firstnationalbank.com verifies',
+  h.verifyEmailOnPage_('help@firstnationalbank.com', 'https://firstnationalbank.com/contact', 'First National Bank') === 'verified');
+check('help@american-cancer-society.org on american-cancer-society.org verifies',
+  h.verifyEmailOnPage_('help@american-cancer-society.org', 'https://american-cancer-society.org/contact', 'American Cancer Society') === 'verified');
 // Email not on the page, or page gone, is not_found.
 check('email removed from the page is not_found',
   h.verifyEmailOnPage_('help@acme.com', 'https://acme.com/removed', 'Acme') === 'not_found');

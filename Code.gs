@@ -66,7 +66,11 @@ const REGISTRIES = [
 const KNOWN_SENDER_DIRECTORY = [
   // Each entry has two alias lists:
   // - `aliases`: matched against a digest sender name (a short name, not
-  //   free text), so short aliases like 'ana' or 'save' are fine there.
+  //   free text). Short generic aliases ('save', 'giant', 'spectrum',
+  //   'ana') only match when the whole sender name equals the alias —
+  //   otherwise "Save the Children" would match Save/Valassis, "Giant
+  //   Eagle" would match Giant, and "Spectrum Health" would match
+  //   Spectrum. See SHORT_GENERIC_ALIASES in lookupKnownSender_.
   // - `ocrAliases`: matched against raw OCR text from an envelope scan,
   //   so only distinctive aliases belong here — a bare 'save' would match
   //   "SAVE 20% today", 'giant' would match "Giant savings inside", and
@@ -136,7 +140,12 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['spectrum', 'charter communications'],
-    ocrAliases: ['spectrum', 'charter communications'],
+    // 'spectrum' was dropped from ocrAliases: it matches unrelated OCR
+    // text ("Full Spectrum Lawn Care"). Spectrum is the trade name of
+    // Charter Communications, so the parent name is the distinctive OCR
+    // phrase. A Spectrum envelope that only says "Spectrum" will not
+    // auto-match; the name then has to be entered by hand.
+    ocrAliases: ['charter communications'],
     displayName: 'Spectrum (Charter Communications)',
     email: '',
     webUrl: 'https://www.spectrum.com/policies/your-privacy-rights-opt-out.html',
@@ -1335,8 +1344,9 @@ function parseLookupJson_(text) {
 /**
  * Fetches a page and checks the email appears verbatim on it (raw HTML,
  * entity-decoded text, and hex-entity-decoded text). The page must also
- * belong to the sender: the page host or the email's domain must carry
- * the sender's name. A matching email domain alone is not enough —
+ * belong to the sender: the page's registered domain must match the
+ * whole company name, or a domain listed for a known sender (see
+ * hostMatchesSender_). A matching email domain alone is not enough —
  * help@random-blog.com on random-blog.com says nothing about "Acme".
  *
  * @param {string} email
@@ -1427,11 +1437,41 @@ function companySlug_(name) {
 }
 
 /**
- * Whether a host plausibly belongs to the sender: the host contains the
- * company-name slug, or one of its distinctive words (4+ letters, so a
- * short word like 'ace' relies on the slug instead). A generic word alone
- * is not enough — 'bank' appears in many unrelated hosts — so this is a
- * belonging signal, not proof.
+ * The registered domain (eTLD+1) of a host, approximated by taking the
+ * last two labels — three when the second-to-last label is a common
+ * two-part public suffix (co.uk, com.au, ...). Subdomains are dropped,
+ * so support.acme.com and acme.com give the same registered domain.
+ * This is an approximation, not a public-suffix-list lookup.
+ *
+ * @param {string} host
+ * @return {string}
+ */
+function registeredDomain_(host) {
+  const labels = String(host || '').toLowerCase().split('.').filter(function (l) { return l; });
+  if (labels.length <= 2) return labels.join('.');
+  const twoPartSuffixes = ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'];
+  if (twoPartSuffixes.indexOf(labels[labels.length - 2]) !== -1) {
+    return labels.slice(-3).join('.');
+  }
+  return labels.slice(-2).join('.');
+}
+
+/**
+ * Whether a host belongs to the sender. A single shared word is not
+ * enough — 'bank' in bankrate.com says nothing about "First National
+ * Bank", 'capital' in capitalgazette.com says nothing about "Capital
+ * One", and 'american' in american-removals.com says nothing about the
+ * "American Cancer Society". Two ways to match:
+ *   1. the registered domain's label (hyphens stripped) equals the
+ *      whole company-name slug, e.g. firstnationalbank.com for
+ *      "First National Bank", or
+ *   2. the registered domain equals a domain listed for a known sender
+ *      (the KNOWN_SENDER_DIRECTORY entry's webUrl), e.g.
+ *      giantfoodstores.com for "Giant Food Stores" — the slug there
+ *      is "giantfood", so the listed domain is what ties the page to
+ *      the sender.
+ * Anything else returns false and the result is labeled unverified,
+ * not trusted.
  *
  * @param {string} host
  * @param {string} senderName
@@ -1440,11 +1480,14 @@ function companySlug_(name) {
 function hostMatchesSender_(host, senderName) {
   const h = String(host || '').toLowerCase();
   if (!h) return false;
+  const reg = registeredDomain_(h);
+  const label = reg.split('.')[0].replace(/-/g, '');
   const slug = companySlug_(senderName);
-  if (slug && h.indexOf(slug) !== -1) return true;
-  const words = distinctiveSenderWords_(senderName);
-  for (let i = 0; i < words.length; i++) {
-    if (words[i].length >= 4 && h.indexOf(words[i]) !== -1) return true;
+  if (slug && label === slug) return true;
+  const known = lookupKnownSender_(senderName, false);
+  if (known && known.webUrl) {
+    const knownReg = registeredDomain_(hostFromUrl_(known.webUrl));
+    if (knownReg && knownReg === reg) return true;
   }
   return false;
 }
@@ -2539,12 +2582,23 @@ function buildOptOutEmailBody_(senderName, userName, userAddress) {
 }
 
 /**
+ * Short aliases that are also generic English words: they appear inside
+ * other companies' names ("Save the Children", "Giant Eagle", "Spectrum
+ * Health", "Ana Lopez"), so they only match when the whole sender name
+ * equals the alias. Longer or distinctive aliases keep word-boundary
+ * matching.
+ */
+const SHORT_GENERIC_ALIASES = ['save', 'giant', 'spectrum', 'ana'];
+
+/**
  * Matches a name (or free text) against the known-sender directory.
  * With `forOcrText` true, only the entries' distinctive `ocrAliases` are
  * used: OCR text is free-form envelope copy, so a generic alias like
  * 'save', 'giant', or 'ana' would match unrelated text ("SAVE 20%
  * today", "Giant savings inside", "Ana Lopez"). Against a digest sender
- * name — a short name, not free text — the full `aliases` list is used.
+ * name — a short name, not free text — the full `aliases` list is used,
+ * except the short generic aliases above, which only match when the
+ * whole sender name equals the alias.
  * Aliases are normalized the same way as the input, so 'save.com'
  * matches "SAVE.COM" in OCR text.
  *
@@ -2561,9 +2615,18 @@ function lookupKnownSender_(senderName, forOcrText) {
     const entry = KNOWN_SENDER_DIRECTORY[i];
     const aliases = forOcrText ? (entry.ocrAliases || []) : entry.aliases;
     for (let j = 0; j < aliases.length; j++) {
-      // Match aliases on word boundaries: a bare 'ana' must not match 'banner',
-      // and 'save' must not match 'save the children'.
-      if (paddedKey.indexOf(' ' + normalizeSenderKey_(aliases[j]) + ' ') !== -1) {
+      const aliasKey = normalizeSenderKey_(aliases[j]);
+      // A short generic alias only matches the whole sender name:
+      // 'save' must not match "Save the Children", 'giant' must not
+      // match "Giant Eagle", 'spectrum' must not match "Spectrum
+      // Health", 'ana' must not match "Ana Lopez".
+      if (SHORT_GENERIC_ALIASES.indexOf(aliasKey) !== -1) {
+        if (key === aliasKey) return entry;
+        continue;
+      }
+      // Match other aliases on word boundaries: an alias must not match
+      // inside a longer word.
+      if (paddedKey.indexOf(' ' + aliasKey + ' ') !== -1) {
         return entry;
       }
     }
