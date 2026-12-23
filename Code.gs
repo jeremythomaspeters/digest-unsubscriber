@@ -31,7 +31,7 @@ const LOOKUP_GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/' + LOOKUP_MODEL + ':generateContent';
 
 /**
- * Three major suppression/opt-out registries.
+ * Four major suppression/opt-out registries.
  */
 const REGISTRIES = [
   {
@@ -48,6 +48,11 @@ const REGISTRIES = [
     name: 'CatalogChoice.org',
     url: 'https://www.catalogchoice.org/',
     description: 'Free, per-company catalog opt-outs (allow up to 90 days to take effect).'
+  },
+  {
+    name: 'DirectMail.com',
+    url: 'https://www.directmail.com/mail_preference/',
+    description: 'National Do Not Mail List — removes you from lists DirectMail.com resells (online form only; not forwarded to other sources).'
   }
 ];
 
@@ -1494,7 +1499,7 @@ function buildDigestCard_(digestData, messageMeta) {
     .addWidget(
       CardService.newTextParagraph().setText(
         '<b>How mail opt-outs work:</b> There is no universal unsubscribe API and no federal do-not-mail registry. ' +
-        'Opt-outs work through the three national registries below or by contacting each sender directly. ' +
+        'Opt-outs work through the four national registries in the add-on\'s ⋮ menu or by contacting each sender directly. ' +
         'Registry requests take weeks to take effect, catalog opt-outs take up to 90 days, and mail from a company you already do business with must go to that company directly.'
       )
     );
@@ -1672,7 +1677,7 @@ function addRegistriesSection_(cardBuilder) {
 
   regSection.addWidget(
     CardService.newTextParagraph().setText(
-      'Because there is no federal do-not-mail list, registering with these three services does most of the heavy lifting. ' +
+      'Because there is no federal do-not-mail list, registering with these four services does most of the heavy lifting. ' +
       'Expect several weeks (up to 90 days for catalogs) for changes to take effect.'
     )
   );
