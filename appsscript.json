@@ -27,6 +27,12 @@
         "runFunction": "onHomepage",
         "enabled": true
       },
+      "universalActions": [
+        {
+          "label": "Registries",
+          "runFunction": "handleOpenRegistriesCard"
+        }
+      ],
       "openLinkUrlPrefixes": [
         "https://www.optoutprescreen.com/",
         "https://www.dmachoice.org/",

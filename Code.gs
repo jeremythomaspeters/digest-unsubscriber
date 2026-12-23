@@ -163,6 +163,26 @@ function onHomepage(e) {
 }
 
 /**
+ * Universal action from the add-on's ⋮ menu: opens the Registries card.
+ * The registries live here now instead of on the home and digest cards.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleOpenRegistriesCard(e) {
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Registries')
+        .setSubtitle('One registration reaches many senders')
+    );
+  addRegistriesSection_(card);
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(card.build()))
+    .build();
+}
+
+/**
  * Gmail contextual trigger fired when a message is opened.
  * Activates digest parsing only for USPS Informed Delivery daily digest emails.
  *
@@ -1407,8 +1427,6 @@ function buildHomepageCard_() {
       )
     );
 
-  addRegistriesSection_(card);
-
   // Optional email lookup settings (BYOK): the user's own Gemini API key,
   // stored in their own User Properties. Never pre-filled; only a status line.
   const lookupKeySet = !!getLookupApiKey_();
@@ -1608,9 +1626,6 @@ function buildDigestCard_(digestData, messageMeta) {
     }
     card.addSection(pkgSection);
   }
-
-  // Registries section
-  addRegistriesSection_(card);
 
   // Profile footer section
   const profile = getUserProfile_();
