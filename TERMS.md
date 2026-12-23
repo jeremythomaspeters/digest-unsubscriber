@@ -68,7 +68,8 @@ email-lookup results, stored in your own account); create new files or
 change existing files you open with the app (the optional scan OCR uploads
 an envelope image to your own Google Drive as a temporary document, reads
 it as text, and deletes it); and connect to an external service (the
-optional email lookup calls Google's Gemini API only when you tap it). The
+optional email lookup calls Google's Gemini API and fetches the company's
+published page to verify a found email, only when you tap it). The
 Privacy Policy describes each of these in detail.
 
 ## 9. Contact
