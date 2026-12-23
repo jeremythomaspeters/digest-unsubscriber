@@ -3,11 +3,11 @@
 > **Review fixes applied Dec 14, 2026** (see REVIEW.md for the full check):
 > - Save/Valassis: fixed dead link `save.com/mailing/delivery-options` (404) → `save.com/delivery-options`; the opt-out lasts 5 years.
 > - DMAchoice: removed `ethics@ana.net` as the opt-out email — it is the ANA ethics-complaints inbox, not a registration channel. Registration is via dmachoice.org or the mail-in form (PO Box 900, Cos Cob, CT 06807).
-> - Sender lookup now matches aliases on word boundaries, so `ana` no longer matches `banner` and `save` no longer matches `save the children`.
+> - Sender lookup now matches aliases on word boundaries, so `ana` no longer matches `banner` and `save` no longer matches `save the children`. For OCR text it uses only distinctive aliases, so `SAVE 20%` no longer matches Save/Valassis and `Giant savings` no longer matches Giant.
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project with **no external servers**. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy), and only offers an email it verifies on the company's own site.
+> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy), fetches the cited company page to verify a found email, and only offers an email it verifies on the company's own site; an address it cannot tie to the sender is shown labeled unverified instead.
 
 ## Privacy & Terms
 
@@ -26,8 +26,8 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
   2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
-- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory, and a match offers that sender's known email draft or opt-out page. No match means entering the company email yourself, or tapping **"Find contact email"** — an optional lookup (needs your own Gemini API key, set on the home card) that searches the web for the company's published contact email and only offers it if it is verified on the company's own site.
-- **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
+- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap "Read return address from scan" — the OCR text is matched against the built-in known-sender directory using distinctive aliases only, and a match gives the piece that sender's name and offers its known email draft or opt-out page. The OCR return address carries into the opt-out and lookup steps. No match means the add-on asks you for the company name as printed on the envelope instead of using "Envelope Scan #N".
+- **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). The same check also runs on OCR text from an envelope scan. `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
 
 ---
 

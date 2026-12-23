@@ -9,7 +9,8 @@
  * your own account (see ocrScanImage_). Optional on-tap email lookup sends
  * the sender name and return address to the Gemini API with Google Search
  * grounding, using your own API key, and only offers an email it verifies
- * on the company's own site (see lookupCompanyEmail_).
+ * on the company's own site — anything it cannot tie to the sender is
+ * shown labeled unverified instead (see lookupCompanyEmail_).
  */
 
 const PROP_KEYS = {
@@ -63,8 +64,16 @@ const REGISTRIES = [
  * to showing the address and web opt-out link.
  */
 const KNOWN_SENDER_DIRECTORY = [
+  // Each entry has two alias lists:
+  // - `aliases`: matched against a digest sender name (a short name, not
+  //   free text), so short aliases like 'ana' or 'save' are fine there.
+  // - `ocrAliases`: matched against raw OCR text from an envelope scan,
+  //   so only distinctive aliases belong here — a bare 'save' would match
+  //   "SAVE 20% today", 'giant' would match "Giant savings inside", and
+  //   'ana' would match "Ana Lopez". Never add a generic word here.
   {
     aliases: ['optoutprescreen', 'opt out prescreen'],
+    ocrAliases: ['optoutprescreen', 'opt out prescreen'],
     displayName: 'OptOutPrescreen (Credit Bureaus)',
     email: '',
     webUrl: 'https://www.optoutprescreen.com/',
@@ -73,6 +82,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['dmachoice', 'dma choice', 'ana', 'association of national advertisers'],
+    ocrAliases: ['dmachoice', 'dma choice', 'association of national advertisers'],
     displayName: 'DMAchoice (Association of National Advertisers)',
     email: '',
     webUrl: 'https://www.dmachoice.org/',
@@ -81,6 +91,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['catalogchoice', 'catalog choice', 'story of stuff'],
+    ocrAliases: ['catalogchoice', 'catalog choice', 'story of stuff'],
     displayName: 'CatalogChoice',
     email: '',
     webUrl: 'https://www.catalogchoice.org/',
@@ -89,6 +100,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['aarp'],
+    ocrAliases: ['aarp'],
     displayName: 'AARP',
     email: 'member@aarp.org',
     webUrl: 'https://www.aarp.org/',
@@ -97,6 +109,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['uline'],
+    ocrAliases: ['uline'],
     displayName: 'Uline',
     email: 'customer.service@uline.com',
     webUrl: 'https://www.uline.com/Help/Catalog',
@@ -105,6 +118,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['valpak'],
+    ocrAliases: ['valpak'],
     displayName: 'Valpak',
     email: '',
     webUrl: 'https://www.valpak.com/remove-address',
@@ -113,6 +127,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['save', 'save.com', 'valassis', 'retailmenot everyday', 'redplum'],
+    ocrAliases: ['save.com', 'valassis', 'retailmenot everyday', 'redplum'],
     displayName: 'Save / Valassis (formerly RetailMeNot Everyday / RedPlum)',
     email: '',
     webUrl: 'https://www.save.com/delivery-options',
@@ -121,6 +136,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['spectrum', 'charter communications'],
+    ocrAliases: ['spectrum', 'charter communications'],
     displayName: 'Spectrum (Charter Communications)',
     email: '',
     webUrl: 'https://www.spectrum.com/policies/your-privacy-rights-opt-out.html',
@@ -129,6 +145,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['giant food stores', 'giant food', 'giant', 'the giant company'],
+    ocrAliases: ['giant food stores', 'giant food', 'the giant company'],
     displayName: 'Giant Food Stores (The GIANT Company)',
     email: 'info@giantfoodstores.com',
     webUrl: 'https://giantfoodstores.com/privacy-center',
@@ -137,6 +154,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
+    ocrAliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
     displayName: 'Community Ambulance Association of Ambler (Ambler Ambulance)',
     email: 'support@amblerambulance.org',
     webUrl: 'https://amblerambulance.org/',
@@ -145,6 +163,7 @@ const KNOWN_SENDER_DIRECTORY = [
   },
   {
     aliases: ['capital one', 'capitalone'],
+    ocrAliases: ['capital one', 'capitalone'],
     displayName: 'Capital One',
     email: '',
     webUrl: 'https://www.optoutprescreen.com/',
@@ -821,31 +840,92 @@ function ocrScanImage_(imageBlob) {
 }
 
 /**
+ * OCR results live in the per-user cache, not in UserProperties: they are
+ * bulky, per-message, and only useful for the current session. CacheService
+ * expires entries on its own (6 hours is its maximum); nothing about a
+ * scan is kept indefinitely.
+ */
+const OCR_CACHE_TTL_SECONDS = 21600; // 6 hours (CacheService maximum)
+
+function ocrCacheKey_(messageId, scanFilename) {
+  return 'DU_OCR_' + messageId + '_' + String(scanFilename || '').toLowerCase();
+}
+
+function getOcrCache_(messageId, scanFilename) {
+  try {
+    const raw = CacheService.getUserCache().get(ocrCacheKey_(messageId, scanFilename));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    // Only trust cached results that actually found text; an empty cached
+    // result may be a failed run from before Drive OCR was set up.
+    if (parsed && parsed.text) {
+      parsed.fromCache = true;
+      return parsed;
+    }
+  } catch (err) { /* fall through and re-run */ }
+  return null;
+}
+
+function setOcrCache_(messageId, scanFilename, result) {
+  try {
+    CacheService.getUserCache().put(
+      ocrCacheKey_(messageId, scanFilename),
+      JSON.stringify({
+        text: result.text,
+        returnAddress: result.returnAddress,
+        matchedSender: result.matchedSender || '',
+        isJunk: !!result.isJunk,
+        isCurrentResident: !!result.isCurrentResident,
+        isPrstStd: !!result.isPrstStd,
+        junkReasons: result.junkReasons || []
+      }),
+      OCR_CACHE_TTL_SECONDS
+    );
+  } catch (err) {
+    // Cache is best-effort; a failure here must not break the OCR tap.
+  }
+}
+
+/**
+ * Reads a cached OCR result for one scan (no Gmail or Drive calls) so the
+ * digest card can reuse a confirmed sender match, return address, and
+ * junk indicia from an earlier tap in this session.
+ *
+ * @param {string} messageId
+ * @param {string} scanFilename
+ * @return {{senderName: string, returnAddress: string, isJunk: boolean,
+ *     isCurrentResident: boolean, isPrstStd: boolean, junkReasons: string[]}|null}
+ */
+function getOcrSenderHint_(messageId, scanFilename) {
+  if (!messageId || !scanFilename) return null;
+  const cached = getOcrCache_(messageId, scanFilename);
+  if (!cached) return null;
+  return {
+    senderName: cached.matchedSender || '',
+    returnAddress: cached.returnAddress || '',
+    isJunk: !!cached.isJunk,
+    isCurrentResident: !!cached.isCurrentResident,
+    isPrstStd: !!cached.isPrstStd,
+    junkReasons: cached.junkReasons || []
+  };
+}
+
+/**
  * Finds one scan attachment in the open digest by filename and OCRs it.
- * Result is cached in UserProperties keyed by message + filename, so a
- * second tap / reopen does not re-run the (slow) conversion.
+ * Result is cached (see above) so a second tap / reopen does not re-run
+ * the (slow) conversion.
  *
  * @param {string} messageId
  * @param {string} scanFilename e.g. "2119620060-036.jpg"
- * @return {{text: string, returnAddress: string, fromCache: boolean}}
+ * @return {{text: string, returnAddress: string, matchedSender: string,
+ *     isJunk: boolean, isCurrentResident: boolean, isPrstStd: boolean,
+ *     junkReasons: string[], fromCache: boolean, error: string}}
  */
 function ocrScanByFilename_(messageId, scanFilename) {
-  var cacheKey = 'DU_OCR_' + messageId + '_' + String(scanFilename || '').toLowerCase();
-  var props = PropertiesService.getUserProperties();
-  var cached = props.getProperty(cacheKey);
-  if (cached) {
-    try {
-      var parsed = JSON.parse(cached);
-      // Only trust cached results that actually found text; an empty cached
-      // result may be a failed run from before Drive OCR was set up.
-      if (parsed && parsed.text) {
-        parsed.fromCache = true;
-        return parsed;
-      }
-    } catch (err) { /* fall through and re-run */ }
-  }
+  var cached = getOcrCache_(messageId, scanFilename);
+  if (cached) return cached;
 
-  var result = { text: '', returnAddress: '', fromCache: false, error: '' };
+  var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, junkReasons: [], fromCache: false, error: '' };
   var message = GmailApp.getMessageById(messageId);
   var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
   for (var i = 0; i < attachments.length; i++) {
@@ -858,9 +938,21 @@ function ocrScanByFilename_(messageId, scanFilename) {
   }
   // Reuse the parser's own address pattern on the OCR text.
   result.returnAddress = extractReturnAddress_('', result.text);
+  // A distinctive-alias match on the OCR text is a confirmed sender for
+  // the opt-out flow: the digest never named this sender, so without it
+  // the card would fall back to "Envelope Scan #N".
+  var matched = result.text ? lookupKnownSender_(result.text, true) : null;
+  result.matchedSender = matched ? matched.displayName : '';
+  // The junk-mail check runs on the OCR text too, not just the digest
+  // HTML: "or Current Resident" and PRST STD are printed on the envelope.
+  var junk = detectJunkIndicia_(result.text);
+  result.isJunk = junk.isJunk;
+  result.isCurrentResident = junk.isCurrentResident;
+  result.isPrstStd = junk.isPrstStd;
+  result.junkReasons = junk.reasons;
   // Cache only successful runs; a failed run must not poison later taps.
   if (!result.error && result.text) {
-    props.setProperty(cacheKey, JSON.stringify({ text: result.text, returnAddress: result.returnAddress }));
+    setOcrCache_(messageId, scanFilename, result);
   }
   return result;
 }
@@ -916,10 +1008,28 @@ function handleOcrScanClick(e) {
       CardService.newTextParagraph().setText(escapeHtml_(text).replace(/\n/g, '<br>'))
     ));
 
+  // The junk-mail check runs on the OCR text too: "or Current Resident"
+  // and PRST STD are printed on the envelope, and the digest HTML may
+  // not have mentioned them.
+  if (result.text && result.isJunk) {
+    let junkText = '<font color="#D93025"><b>JUNK</b></font> — ' +
+      escapeHtml_((result.junkReasons || []).join('; ')) + '.';
+    if (result.isCurrentResident) {
+      junkText += ' <i>Note: Mail addressed to "or Current Resident" cannot be opted out of.</i>';
+    } else {
+      junkText += ' <i>Bulk Marketing Mail (PRST STD). Note: "or Current Resident" mail cannot be opted out of.</i>';
+    }
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(junkText)
+    ));
+  }
+
   // Match the OCR text against the known-sender directory, so a scan whose
   // sender the digest never names can still offer a known opt-out contact.
-  // Shown as a suggestion — the user checks the match before using it.
-  var known = result.text ? lookupKnownSender_(result.text) : null;
+  // Distinctive aliases only: OCR text is free-form envelope copy, and a
+  // generic alias would match unrelated words. Shown as a suggestion —
+  // the user checks the match before using it.
+  var known = result.text ? lookupKnownSender_(result.text, true) : null;
   if (known) {
     var profile = getUserProfile_();
     var matchSection = CardService.newCardSection()
@@ -961,6 +1071,32 @@ function handleOcrScanClick(e) {
       );
     }
     cardBuilder.addSection(matchSection);
+  }
+
+  // Carry the OCR return address into the opt-out flow: it opens the
+  // opt-out card with this address already filled in. When the scan had
+  // no confirmed sender match, that card asks for the company name first
+  // instead of using "Envelope Scan #N".
+  if (result.text && result.returnAddress) {
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextButton()
+        .setText('Opt Out Using This Return Address')
+        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName('handleOptOutClick')
+            .setParameters({
+              senderName: known ? known.displayName : '',
+              hasExplicitSender: known ? 'true' : 'false',
+              returnAddress: result.returnAddress,
+              isJunk: result.isJunk ? 'true' : 'false',
+              isCurrentResident: result.isCurrentResident ? 'true' : 'false',
+              isRealScan: 'true',
+              messageId: String(params.messageId || ''),
+              scanFilename: String(params.scanFilename || '')
+            })
+        )
+    ));
   }
 
   var card = cardBuilder.build();
@@ -1039,8 +1175,25 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   if (key) {
     const cached = getLookupCache_(key);
     if (cached) {
-      cached.cached = true;
-      return cached;
+      // A saved lookup is re-checked against its source page before being
+      // shown again: pages change, and a stale verification must not be
+      // offered as current.
+      let status = 'not_found';
+      try {
+        status = verifyEmailOnPage_(cached.email, cached.sourceUrl, senderName);
+      } catch (err) {
+        status = 'not_found';
+      }
+      if (status === 'verified') {
+        cached.cached = true;
+        return cached;
+      }
+      if (status === 'unverified') {
+        return { status: 'unverified', email: cached.email, sourceUrl: cached.sourceUrl, pageUrl: '', message: '', cached: true };
+      }
+      // The email is gone from its source page: drop the stale entry and
+      // run a fresh lookup below.
+      deleteLookupCache_(key);
     }
   }
 
@@ -1057,18 +1210,24 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   }
 
   if (candidate && candidate.email && candidate.sourceUrl) {
-    let verified = false;
+    let status = 'not_found';
     try {
-      verified = verifyEmailOnPage_(candidate.email, candidate.sourceUrl, senderName);
+      status = verifyEmailOnPage_(candidate.email, candidate.sourceUrl, senderName);
     } catch (err) {
-      verified = false;
+      status = 'not_found';
     }
-    if (verified) {
+    if (status === 'verified') {
       const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: '', message: '', cached: false };
       if (key) setLookupCache_(key, result);
       return result;
     }
-    // Email not verifiable on its cited page: never offer it. Fall through
+    if (status === 'unverified') {
+      // The address is on the cited page, but the page cannot be tied to
+      // the sender. Offer it labeled unverified — never as verified — and
+      // do not cache it as a found result.
+      return { status: 'unverified', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: '', message: '', cached: false };
+    }
+    // Email not on its cited page at all: never offer it. Fall through
     // to the page-only path if the search found an opt-out page instead.
   }
 
@@ -1175,36 +1334,40 @@ function parseLookupJson_(text) {
 
 /**
  * Fetches a page and checks the email appears verbatim on it (raw HTML,
- * entity-decoded text, and hex-entity-decoded text), and that the page's
- * domain plausibly belongs to the company: either the email's domain matches
- * the page host, or the host contains the company-name slug.
+ * entity-decoded text, and hex-entity-decoded text). The page must also
+ * belong to the sender: the page host or the email's domain must carry
+ * the sender's name. A matching email domain alone is not enough —
+ * help@random-blog.com on random-blog.com says nothing about "Acme".
  *
  * @param {string} email
  * @param {string} url
  * @param {string} senderName
- * @return {boolean}
+ * @return {'verified'|'unverified'|'not_found'} 'unverified' means the
+ *     email is on the page but the page cannot be tied to the sender;
+ *     'not_found' means the email is not on the page or the page did not
+ *     load.
  */
 function verifyEmailOnPage_(email, url, senderName) {
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return false;
+  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return 'not_found';
   const host = hostFromUrl_(url);
-  if (!host) return false;
+  if (!host) return 'not_found';
 
   const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  if (response.getResponseCode() !== 200) return false;
+  if (response.getResponseCode() !== 200) return 'not_found';
   const html = response.getContentText() || '';
   const decoded = decodeHtmlEntities_(html).replace(/&#x([0-9a-f]+);/gi, function (_, hex) {
     return String.fromCharCode(parseInt(hex, 16));
   });
   const found = html.toLowerCase().indexOf(cleanEmail) !== -1 ||
     decoded.toLowerCase().indexOf(cleanEmail) !== -1;
-  if (!found) return false;
+  if (!found) return 'not_found';
 
   const emailDomain = cleanEmail.split('@')[1];
-  if (host === emailDomain || host.endsWith('.' + emailDomain)) return true;
-  const slug = companySlug_(senderName);
-  if (slug && host.indexOf(slug) !== -1) return true;
-  return false;
+  const hostIsEmailDomain = host === emailDomain || host.endsWith('.' + emailDomain);
+  if (hostMatchesSender_(host, senderName)) return 'verified';
+  if (hostIsEmailDomain && domainMatchesSender_(emailDomain, senderName)) return 'verified';
+  return 'unverified';
 }
 
 /**
@@ -1233,6 +1396,26 @@ function hostFromUrl_(url) {
 }
 
 /**
+ * Filler words dropped from a company name when building a slug or
+ * checking whether a host belongs to the sender.
+ */
+const COMPANY_SLUG_STOPWORDS = ['the', 'company', 'inc', 'llc', 'corp', 'corporation', 'co', 'ltd', 'stores', 'store', 'group', 'association', 'of', 'and'];
+
+/**
+ * The distinctive words of a company name: lowercased, punctuation
+ * stripped, filler words dropped.
+ *
+ * @param {string} name
+ * @return {string[]}
+ */
+function distinctiveSenderWords_(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+    .filter(function (w) {
+      return w && COMPANY_SLUG_STOPWORDS.indexOf(w) === -1;
+    });
+}
+
+/**
  * Builds a slug from a company name for domain matching: lowercased words
  * joined, dropping common filler words (the, company, inc, stores, ...).
  *
@@ -1240,13 +1423,50 @@ function hostFromUrl_(url) {
  * @return {string}
  */
 function companySlug_(name) {
-  const stopwords = ['the', 'company', 'inc', 'llc', 'corp', 'corporation', 'co', 'ltd', 'stores', 'store', 'group', 'association', 'of', 'and'];
-  const words = String(name || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
-    .filter(function (w) {
-      return w && stopwords.indexOf(w) === -1;
-    });
-  return words.join('');
+  return distinctiveSenderWords_(name).join('');
 }
+
+/**
+ * Whether a host plausibly belongs to the sender: the host contains the
+ * company-name slug, or one of its distinctive words (4+ letters, so a
+ * short word like 'ace' relies on the slug instead). A generic word alone
+ * is not enough — 'bank' appears in many unrelated hosts — so this is a
+ * belonging signal, not proof.
+ *
+ * @param {string} host
+ * @param {string} senderName
+ * @return {boolean}
+ */
+function hostMatchesSender_(host, senderName) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return false;
+  const slug = companySlug_(senderName);
+  if (slug && h.indexOf(slug) !== -1) return true;
+  const words = distinctiveSenderWords_(senderName);
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].length >= 4 && h.indexOf(words[i]) !== -1) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether an email domain plausibly belongs to the sender (same test as
+ * the host, applied to the domain).
+ *
+ * @param {string} domain
+ * @param {string} senderName
+ * @return {boolean}
+ */
+function domainMatchesSender_(domain, senderName) {
+  return hostMatchesSender_(domain, senderName);
+}
+
+/**
+ * Saved lookup results expire after 30 days: a verified email can go
+ * stale, and a missing timestamp means the entry predates expiry
+ * tracking, so it is treated as expired too.
+ */
+const LOOKUP_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 function getLookupCache_(senderKey) {
   try {
@@ -1254,6 +1474,7 @@ function getLookupCache_(senderKey) {
     if (!raw) return null;
     const obj = JSON.parse(raw);
     if (!obj || obj.status !== 'found' || !obj.email) return null;
+    if (!obj.savedAt || (Date.now() - obj.savedAt > LOOKUP_CACHE_MAX_AGE_MS)) return null;
     return obj;
   } catch (err) {
     return null;
@@ -1264,10 +1485,18 @@ function setLookupCache_(senderKey, result) {
   try {
     PropertiesService.getUserProperties().setProperty(
       PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey,
-      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: '', message: '', cached: false })
+      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: '', message: '', cached: false, savedAt: Date.now() })
     );
   } catch (err) {
     // Cache is best-effort; a failure here must not break the lookup.
+  }
+}
+
+function deleteLookupCache_(senderKey) {
+  try {
+    PropertiesService.getUserProperties().deleteProperty(PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey);
+  } catch (err) {
+    // Best-effort; a stale entry that cannot be deleted simply expires.
   }
 }
 
@@ -1280,6 +1509,29 @@ function handleFindCompanyEmailClick(e) {
   const params = (e && e.parameters) || {};
   const senderName = params.senderName || 'Sender';
   const returnAddress = params.returnAddress || '';
+
+  // A contact lookup needs a real company name: "Envelope Scan #N" would
+  // send Gemini searching for a company that does not exist. The opt-out
+  // card asks for the name first, so reaching this point unnamed means
+  // the card was opened another way.
+  if (!params.senderName || /^Envelope Scan #/i.test(params.senderName) || params.senderName === 'Advertiser Campaign') {
+    const cardBuilder = CardService.newCardBuilder()
+      .setHeader(CardService.newCardHeader().setTitle('Find Contact Email'));
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        'A company name is needed first — the digest did not name this sender. Go back and enter the company name as printed on the envelope, then tap "Find Contact Email".'
+      )
+    ));
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextButton()
+        .setText('Go Back')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+    ));
+    const card = cardBuilder.build();
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(card))
+      .build();
+  }
 
   let result;
   try {
@@ -1321,6 +1573,43 @@ function handleFindCompanyEmailClick(e) {
       .addWidget(
         CardService.newTextButton()
           .setText('Use This Email')
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+          .setComposeAction(
+            CardService.newAction()
+              .setFunctionName('handleCreateOptOutDraft')
+              .setParameters({
+                recipient: result.email,
+                senderName: senderName,
+                userName: profile.name,
+                userAddress: profile.address
+              }),
+            CardService.ComposedEmailType.STANDALONE_DRAFT
+          )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Not Right — Go Back')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
+      );
+    cardBuilder.addSection(section);
+  } else if (result.status === 'unverified') {
+    const section = CardService.newCardSection()
+      .setHeader('Not verified — check this is right')
+      .addWidget(
+        CardService.newDecoratedText()
+          .setTopLabel('Unverified contact email')
+          .setText(result.email)
+          .setWrapText(true)
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'This address appears on <a href="' + escapeHtml_(result.sourceUrl) + '">this page</a>, but the add-on could not confirm the page belongs to ' + escapeHtml_(senderName) + '. It may be the right contact, or it may belong to someone else — check the page yourself before using it.' +
+          (result.cached ? ' (from your saved lookups, re-checked just now)' : '')
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Use This Email Anyway')
           .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
           .setComposeAction(
             CardService.newAction()
@@ -1505,6 +1794,34 @@ function buildDigestCard_(digestData, messageMeta) {
     );
   card.addSection(realitySection);
 
+  // Enrich unnamed scans with confirmed OCR results from an earlier tap
+  // in this session: a distinctive-alias sender match gives the piece a
+  // real company name, and the OCR return address and junk indicia carry
+  // over too. Without this, the opt-out flow would use "Envelope Scan #N"
+  // as the company name.
+  for (let i = 0; i < digestData.mailpieces.length; i++) {
+    const piece = digestData.mailpieces[i];
+    if (!piece.isRealScan || piece.hasExplicitSender) continue;
+    const hint = getOcrSenderHint_(messageMeta.messageId, piece.scanFilename);
+    if (!hint) continue;
+    if (hint.senderName) {
+      piece.senderName = hint.senderName;
+      piece.hasExplicitSender = true;
+      piece.senderFromOcr = true;
+    }
+    if (hint.returnAddress) {
+      // The address read off this envelope supersedes the slice-guessed
+      // one: the digest slice can bleed in a neighbouring piece's address.
+      piece.returnAddress = hint.returnAddress;
+    }
+    if (hint.isJunk && !piece.isJunk) {
+      piece.isJunk = hint.isJunk;
+      piece.isCurrentResident = hint.isCurrentResident;
+      piece.isPrstStd = hint.isPrstStd;
+      piece.junkReasons = hint.junkReasons;
+    }
+  }
+
   // Mailpieces section
   const mailSection = CardService.newCardSection()
     .setHeader('Mailpieces (' + digestData.mailpieces.length + ')');
@@ -1585,6 +1902,8 @@ function buildDigestCard_(digestData, messageMeta) {
       // Opt-out button
       const optOutParams = {
         senderName: String(piece.senderName),
+        hasExplicitSender: piece.hasExplicitSender ? 'true' : 'false',
+        senderFromOcr: piece.senderFromOcr ? 'true' : 'false',
         returnAddress: String(piece.returnAddress || ''),
         isJunk: piece.isJunk ? 'true' : 'false',
         isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
@@ -1708,7 +2027,7 @@ function addRegistriesSection_(cardBuilder) {
  */
 function buildAddressFormCard_(params) {
   const profile = getUserProfile_();
-  const continueToOptOut = Boolean(params && params.senderName);
+  const continueToOptOut = Boolean(params && (params.senderName || params.hasExplicitSender === 'false'));
 
   const card = CardService.newCardBuilder()
     .setHeader(
@@ -1748,11 +2067,14 @@ function buildAddressFormCard_(params) {
             .setFunctionName('handleSaveAddressAndContinue')
             .setParameters({
               senderName: String(params.senderName || ''),
+              hasExplicitSender: String(params.hasExplicitSender || 'false'),
+              senderFromOcr: String(params.senderFromOcr || 'false'),
               returnAddress: String(params.returnAddress || ''),
               isJunk: String(params.isJunk || 'false'),
               isCurrentResident: String(params.isCurrentResident || 'false'),
               isRealScan: String(params.isRealScan || 'false'),
-              messageId: String(params.messageId || '')
+              messageId: String(params.messageId || ''),
+              scanFilename: String(params.scanFilename || '')
             })
         )
     );
@@ -1774,6 +2096,72 @@ function buildAddressFormCard_(params) {
 }
 
 /**
+ * Card for an unnamed envelope scan: the digest never named the sender
+ * and no OCR match confirmed one. Asks the user for the company name as
+ * printed on the envelope instead of addressing anything to
+ * "Envelope Scan #N", and shows the return address already found (from
+ * the digest text or the OCR tap) for reference.
+ *
+ * @param {Object} params
+ * @return {CardService.Card}
+ */
+function buildUnnamedSenderCard_(params) {
+  const returnAddress = params.returnAddress || '';
+
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Opt Out: Unnamed Envelope Scan')
+        .setSubtitle('Company name needed first')
+    );
+
+  const section = CardService.newCardSection()
+    .addWidget(
+      CardService.newTextParagraph().setText(
+        'The digest did not name the sender of this envelope, and the scan did not match a known sender. ' +
+        'Enter the company name as printed on the envelope — the opt-out email will be addressed to them.'
+      )
+    );
+
+  if (returnAddress) {
+    section.addWidget(
+      CardService.newDecoratedText()
+        .setTopLabel('Return address from the envelope')
+        .setText(escapeHtml_(returnAddress))
+        .setWrapText(true)
+    );
+  }
+
+  section
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('companyName')
+        .setTitle('Company name')
+        .setHint('e.g. Valpak')
+    )
+    .addWidget(
+      CardService.newTextButton()
+        .setText('Continue to Opt-Out')
+        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName('handleSetSenderNameAndContinue')
+            .setParameters({
+              returnAddress: String(returnAddress),
+              isJunk: String(params.isJunk || 'false'),
+              isCurrentResident: String(params.isCurrentResident || 'false'),
+              isRealScan: String(params.isRealScan || 'false'),
+              messageId: String(params.messageId || ''),
+              scanFilename: String(params.scanFilename || '')
+            })
+        )
+    );
+
+  card.addSection(section);
+  return card.build();
+}
+
+/**
  * Builds the per-sender opt-out card:
  * - When a known email contact exists: lets user create a Gmail draft (never sent silently).
  * - When no email contact exists: shows the return address (from envelope/directory)
@@ -1784,7 +2172,19 @@ function buildAddressFormCard_(params) {
  */
 function buildSenderOptOutCard_(params) {
   const profile = getUserProfile_();
-  const senderName = params.senderName || 'Sender';
+
+  // Resolve the sender name. A digest-named sender, an OCR-confirmed
+  // match, or a name the user just typed all count. A placeholder like
+  // "Envelope Scan #N" never does: the email greeting and the contact
+  // lookup must never be addressed to a placeholder.
+  const named = params.hasExplicitSender === 'true' &&
+    params.senderName &&
+    !/^Envelope Scan #/i.test(params.senderName) &&
+    params.senderName !== 'Advertiser Campaign';
+  if (!named) {
+    return buildUnnamedSenderCard_(params);
+  }
+  const senderName = params.senderName;
   const known = lookupKnownSender_(senderName);
   const envelopeReturnAddress = params.returnAddress || '';
   const displayReturnAddress = envelopeReturnAddress || (known ? known.mailingAddress : '');
@@ -1795,6 +2195,18 @@ function buildSenderOptOutCard_(params) {
         .setTitle('Opt Out: ' + senderName)
         .setSubtitle(known && known.email ? 'Known email opt-out contact' : 'Direct mail / web opt-out')
     );
+
+  // The sender name came from the envelope scan, not the digest: say so,
+  // so the user checks it before trusting it.
+  if (params.senderFromOcr === 'true') {
+    card.addSection(
+      CardService.newCardSection().addWidget(
+        CardService.newTextParagraph().setText(
+          '<i>Sender name read from the envelope scan — check it is right before using it.</i>'
+        )
+      )
+    );
+  }
 
   if (params.isCurrentResident === 'true') {
     card.addSection(
@@ -1972,6 +2384,44 @@ function handleOptOutClick(e) {
     .build();
 }
 
+/**
+ * Handler for the unnamed-scan company-name form: takes the name the user
+ * typed and rebuilds the opt-out card with it, so the draft greeting and
+ * the contact lookup use a real company name.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleSetSenderNameAndContinue(e) {
+  const formInput = (e && e.formInput) || {};
+  const params = (e && e.parameters) || {};
+  const name = normalizeWhitespace_(formInput.companyName || '');
+
+  if (!name) {
+    return CardService.newActionResponseBuilder()
+      .setNotification(
+        CardService.newNotification().setText('Enter the company name as printed on the envelope.')
+      )
+      .build();
+  }
+
+  const nextParams = {
+    senderName: name,
+    hasExplicitSender: 'true',
+    senderFromOcr: 'false',
+    returnAddress: String(params.returnAddress || ''),
+    isJunk: String(params.isJunk || 'false'),
+    isCurrentResident: String(params.isCurrentResident || 'false'),
+    isRealScan: String(params.isRealScan || 'false'),
+    messageId: String(params.messageId || ''),
+    scanFilename: String(params.scanFilename || '')
+  };
+
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().updateCard(buildSenderOptOutCard_(nextParams)))
+    .build();
+}
+
 function handleSaveAddressAndContinue(e) {
   const formInput = (e && e.formInput) || {};
   const params = (e && e.parameters) || {};
@@ -2066,8 +2516,14 @@ function handleCreateOptOutDraft(e) {
  * ========================================================================== */
 
 function buildOptOutEmailBody_(senderName, userName, userAddress) {
+  // Belt and braces: the opt-out card asks for a real company name before
+  // reaching this point, but no draft should ever greet a placeholder.
+  const clean = String(senderName || '').trim();
+  const greetingName = (!clean || /^Envelope Scan #/i.test(clean) || clean === 'Advertiser Campaign')
+    ? 'Marketing Department'
+    : clean;
   return [
-    'Hello ' + senderName + ' Privacy / Customer Care Team,',
+    'Hello ' + greetingName + ' Privacy / Customer Care Team,',
     '',
     'Please remove my name and mailing address from all promotional and marketing direct mail lists, including any prospect, catalog, or third-party rented/shared lists.',
     '',
@@ -2082,17 +2538,32 @@ function buildOptOutEmailBody_(senderName, userName, userAddress) {
   ].join('\n');
 }
 
-function lookupKnownSender_(senderName) {
+/**
+ * Matches a name (or free text) against the known-sender directory.
+ * With `forOcrText` true, only the entries' distinctive `ocrAliases` are
+ * used: OCR text is free-form envelope copy, so a generic alias like
+ * 'save', 'giant', or 'ana' would match unrelated text ("SAVE 20%
+ * today", "Giant savings inside", "Ana Lopez"). Against a digest sender
+ * name — a short name, not free text — the full `aliases` list is used.
+ * Aliases are normalized the same way as the input, so 'save.com'
+ * matches "SAVE.COM" in OCR text.
+ *
+ * @param {string} senderName
+ * @param {boolean} forOcrText
+ * @return {Object|null}
+ */
+function lookupKnownSender_(senderName, forOcrText) {
   const key = normalizeSenderKey_(senderName);
   if (!key) return null;
 
+  const paddedKey = ' ' + key + ' ';
   for (let i = 0; i < KNOWN_SENDER_DIRECTORY.length; i++) {
     const entry = KNOWN_SENDER_DIRECTORY[i];
-    for (let j = 0; j < entry.aliases.length; j++) {
+    const aliases = forOcrText ? (entry.ocrAliases || []) : entry.aliases;
+    for (let j = 0; j < aliases.length; j++) {
       // Match aliases on word boundaries: a bare 'ana' must not match 'banner',
       // and 'save' must not match 'save the children'.
-      const paddedKey = ' ' + key + ' ';
-      if (paddedKey.indexOf(' ' + entry.aliases[j] + ' ') !== -1) {
+      if (paddedKey.indexOf(' ' + normalizeSenderKey_(aliases[j]) + ' ') !== -1) {
         return entry;
       }
     }
