@@ -289,6 +289,7 @@ module.exports = {
   setLookupCache_,
   deleteLookupCache_,
   ocrScanByFilename_,
+  extractReturnAddressFromOcrText_,
   getOcrCache_,
   getOcrSenderHint_,
   detectJunkIndicia_,
