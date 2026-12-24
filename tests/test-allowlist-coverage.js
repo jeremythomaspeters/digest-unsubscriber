@@ -8,10 +8,10 @@
 // - openLinkUrlPrefixes must cover every directory webUrl (the opt-out
 //   page buttons) and every registry URL (the Registries card).
 //
-// The email lookup's verifyEmailOnPage_ / checkPageExists_ fetch
-// arbitrary company pages, and the lookup result links open arbitrary
-// company domains — those cannot be allowlisted and are NOT covered
-// here; they are a separate decision (see the branch notes).
+// The email lookup no longer fetches company pages (option B, Dec 24):
+// it is search-only, so no page fetch or result link needs allowlisting.
+// The whitelist covers only the two fixed endpoints the add-on fetches:
+// the Drive export endpoint (OCR read) and the Gemini API (lookup).
 //
 // Run with: node tests/test-allowlist-coverage.js
 const fs = require('fs');

@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 23, 2026
+**Effective date:** December 24, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -31,7 +31,7 @@ described in this policy:
   lets the add-on create opt-out drafts for you to review and send
   yourself. It never sends email on its own.
 - **View and manage data associated with the application** — lets the
-  add-on store your name, address, Gemini API key, and verified
+  add-on store your name, address, Gemini API key, and saved
   email-lookup results in your own account settings, as described in
   "Information the add-on stores" below.
 - **Create new files or change existing files that you open with this
@@ -50,8 +50,10 @@ If you choose to enter it, the add-on stores:
   filled in for you.
 - Your Gemini API key, only if you choose to set one up for the optional
   email lookup (see below).
-- Verified email-lookup results, so a sender you have already looked up
-  does not need to be looked up again.
+- Saved email-lookup results, so a sender you have already looked up
+  does not need to be looked up again. A saved result is shown again
+  labeled the same way it was first shown: "Found by search, not
+  checked".
 
 That information is stored in Google Apps Script UserProperties, inside your
 own Google account. It is never sent to any external server, except that
@@ -84,25 +86,25 @@ account settings and is only sent to Google's Gemini API when you tap the
 button.
 
 Only the sender name and the return address are sent, and only in that
-moment. The search finds a candidate email and the page it is published
-on; the add-on then fetches that page itself and only shows you the email
-if it actually appears on the company's own site. An email that cannot be
-verified this way is never shown as if it were real: if the address is on
-the page but the page cannot be tied to the company, it is shown labeled
-unverified instead. When no email is published, the add-on fetches the
-official opt-out page the search found only to check that the page
-exists. A saved lookup is re-checked against its source page before it
-is shown again. Nothing is sent automatically, and no opt-out draft is
-created until you tap to use the email that was found.
+moment. The search finds a candidate email, the page it is published
+on, and an official opt-out page. The add-on never fetches those pages:
+every email it finds is shown labeled "Found by search, not checked",
+never as if it had been checked, and the source and opt-out page
+addresses are shown as plain text for you to copy and open yourself.
+Before the draft button, the add-on tells you to check the address on
+the company's site first — the draft includes your name and home
+address. When no email is published, only the opt-out page address is
+shown, also as plain text. A saved lookup is shown again with the same
+"Found by search, not checked" label. Nothing is sent automatically,
+and no opt-out draft is created until you tap to use the email that was
+found.
 
 ## What the add-on does not do
 
 - **No external servers.** The add-on makes no calls to any server outside
   Google's services, except for the optional email lookup above, which
-  calls Google's Gemini API with your own key and only when you tap it,
-  and fetches the company's published page to verify a found email (or
-  checks that the official opt-out page exists when no email is
-  published).
+  calls Google's Gemini API with your own key and only when you tap it.
+  It never fetches company pages.
 - **No sharing.** Your information is not sold, rented, or shared with any
   third party.
 - **No ads or tracking.** The add-on contains no advertising and no
