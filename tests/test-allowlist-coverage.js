@@ -1,0 +1,81 @@
+// Manifest allowlist coverage — Google requires the urlFetchWhitelist
+// and openLinkUrlPrefixes for a versioned deployment, and once a
+// whitelist is present, a fetch or link to anything not on it fails.
+// So every fixed URL the add-on fetches or opens must be covered:
+//
+// - urlFetchWhitelist must cover the Drive export endpoint (OCR read)
+//   and the Gemini API endpoint (email lookup).
+// - openLinkUrlPrefixes must cover every directory webUrl (the opt-out
+//   page buttons) and every registry URL (the Registries card).
+//
+// The email lookup's verifyEmailOnPage_ / checkPageExists_ fetch
+// arbitrary company pages, and the lookup result links open arbitrary
+// company domains — those cannot be allowlisted and are NOT covered
+// here; they are a separate decision (see the branch notes).
+//
+// Run with: node tests/test-allowlist-coverage.js
+const fs = require('fs');
+const path = require('path');
+const h = require('./harness');
+const { check, finish, stubs } = h;
+
+const manifest = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '..', 'appsscript.json'), 'utf8')
+);
+
+// Google's matching rule: the URL is identical to the prefix, or a
+// child of it (starts with the prefix).
+function covers(prefixes, url) {
+  return (prefixes || []).some((p) => url === p || url.indexOf(p) === 0);
+}
+
+// Google's prefix format rule: https://, a full domain, and a
+// non-empty path — 'https://www.google.com/' is valid,
+// 'https://www.google.com' is not.
+function validPrefix(p) {
+  return /^https:\/\/[^\/]+\//.test(p || '');
+}
+
+const fetchList = manifest.urlFetchWhitelist || [];
+const linkList = (manifest.addOns && manifest.addOns.common && manifest.addOns.common.openLinkUrlPrefixes) || [];
+
+check('manifest has a urlFetchWhitelist', Array.isArray(manifest.urlFetchWhitelist) && fetchList.length > 0);
+check('urlFetchWhitelist covers the Drive export endpoint',
+  covers(fetchList, 'https://www.googleapis.com/drive/v3/files/'));
+check('urlFetchWhitelist covers the Gemini API',
+  covers(fetchList, 'https://generativelanguage.googleapis.com/'));
+check('every urlFetchWhitelist prefix is a valid https:// prefix with a non-empty path',
+  fetchList.every(validPrefix));
+
+// The OCR read's real fetch URL, taken from the code path itself.
+stubs.urlFetchCalls.length = 0;
+h.readOcrDocText_('doc-1');
+const exportCall = stubs.urlFetchCalls.find((u) => u.indexOf('/export') !== -1);
+check('OCR read fetches a URL the urlFetchWhitelist covers',
+  !!exportCall && covers(fetchList, exportCall));
+
+check('Gemini lookup URL is covered by the urlFetchWhitelist',
+  covers(fetchList, h.LOOKUP_GEMINI_URL));
+
+check('openLinkUrlPrefixes covers the Giant opt-out page',
+  covers(linkList, 'https://giantfoodstores.com/privacy-center'));
+check('openLinkUrlPrefixes covers the Ambler Ambulance site',
+  covers(linkList, 'https://amblerambulance.org/'));
+
+const uncoveredWebUrls = (h.KNOWN_SENDER_DIRECTORY || [])
+  .filter((entry) => entry.webUrl)
+  .map((entry) => entry.webUrl)
+  .filter((url) => !covers(linkList, url));
+check('every directory webUrl is covered by openLinkUrlPrefixes',
+  uncoveredWebUrls.length === 0);
+
+const uncoveredRegistryUrls = (h.REGISTRIES || [])
+  .map((entry) => entry.url)
+  .filter((url) => !covers(linkList, url));
+check('every registry URL is covered by openLinkUrlPrefixes',
+  uncoveredRegistryUrls.length === 0);
+
+check('every openLinkUrlPrefixes entry is a valid https:// prefix with a non-empty path',
+  linkList.every(validPrefix));
+
+finish('manifest allowlist coverage');
