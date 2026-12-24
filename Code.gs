@@ -1810,31 +1810,42 @@ function buildDigestCard_(digestData, messageMeta) {
         mailSection.addWidget(CardService.newTextParagraph().setText(junkText));
       }
 
-      // Opt-out button
-      const optOutParams = {
-        senderName: String(piece.senderName),
-        hasExplicitSender: piece.hasExplicitSender ? 'true' : 'false',
-        senderFromOcr: piece.senderFromOcr ? 'true' : 'false',
-        returnAddress: String(piece.returnAddress || ''),
-        isJunk: piece.isJunk ? 'true' : 'false',
-        isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
-        isRealScan: piece.isRealScan ? 'true' : 'false',
-        messageId: String(messageMeta.messageId || '')
-      };
-
-      mailSection.addWidget(
-        CardService.newButtonSet()
-          .addButton(
-            CardService.newTextButton()
-              .setText('Opt out')
-              .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-              .setOnClickAction(
-                CardService.newAction()
-                  .setFunctionName('handleOptOutClick')
-                  .setParameters(optOutParams)
-              )
+      // Opt-out button — not for Informed Delivery ads. An "Advertiser
+      // Campaign" piece is ride-along ad art, not a piece of mail: there
+      // is no sender to opt out from, and the only way to stop these ads
+      // is to unsubscribe from Informed Delivery.
+      if (piece.senderName === 'Advertiser Campaign') {
+        mailSection.addWidget(
+          CardService.newTextParagraph().setText(
+            '<i>Informed Delivery ad, not a piece of mail — there is no sender to opt out from. The only way to stop these ads is to unsubscribe from Informed Delivery.</i>'
           )
-      );
+        );
+      } else {
+        const optOutParams = {
+          senderName: String(piece.senderName),
+          hasExplicitSender: piece.hasExplicitSender ? 'true' : 'false',
+          senderFromOcr: piece.senderFromOcr ? 'true' : 'false',
+          returnAddress: String(piece.returnAddress || ''),
+          isJunk: piece.isJunk ? 'true' : 'false',
+          isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
+          isRealScan: piece.isRealScan ? 'true' : 'false',
+          messageId: String(messageMeta.messageId || '')
+        };
+
+        mailSection.addWidget(
+          CardService.newButtonSet()
+            .addButton(
+              CardService.newTextButton()
+                .setText('Opt out')
+                .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+                .setOnClickAction(
+                  CardService.newAction()
+                    .setFunctionName('handleOptOutClick')
+                    .setParameters(optOutParams)
+                )
+            )
+        );
+      }
     }
   }
   card.addSection(mailSection);
