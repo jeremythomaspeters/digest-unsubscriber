@@ -35,6 +35,21 @@ check('newline-separated address formats the same way', () => {
     'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
 });
 
+check('state and ZIP as separate comma parts join into one city line', () => {
+  assert.strictEqual(
+    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA, 19002'),
+    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+  assert.strictEqual(
+    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd, APT C4, Ambler, PA, 19002'),
+    'Jeremy Peters\n352 Valley Brook Rd, APT C4\nAmbler, PA 19002');
+  assert.strictEqual(
+    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4\nAmbler\nPA\n19002'),
+    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+  assert.strictEqual(
+    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA, 19002-4343'),
+    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002-4343');
+});
+
 check('ZIP+4 stays on the city line', () => {
   assert.strictEqual(
     h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'),
@@ -58,4 +73,4 @@ check('the opt-out email body shows the three-line block', () => {
   assert.ok(body.indexOf('Thank you,\nJeremy Peters') !== -1);
 });
 
-console.log('opt-out address format: ' + passed + '/8 checks passed');
+console.log('opt-out address format: ' + passed + '/9 checks passed');

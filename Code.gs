@@ -2432,8 +2432,10 @@ function handleCreateOptOutDraft(e) {
  * number, if there is one) on the second, city/state/ZIP on the third.
  * The saved address is one free-text field, so it is split on commas or
  * newlines: "352 Valley Brook Rd APT C4, Ambler, PA 19002" becomes
- * three lines. An address with no separators is left on one line rather
- * than guessed apart.
+ * three lines. The state and ZIP are often separate parts ("Ambler",
+ * "PA", "19002") — those join into one city line instead of leaving
+ * the state and ZIP on a line of their own. An address with no
+ * separators is left on one line rather than guessed apart.
  *
  * @param {string} name
  * @param {string} address
@@ -2446,8 +2448,22 @@ function formatMailingAddress_(name, address) {
   let parts = raw.split(/[\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
   if (parts.length === 1) parts = parts[0].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   if (parts.length >= 3) {
-    lines.push(parts.slice(0, -2).join(', '));
-    lines.push(parts.slice(-2).join(', '));
+    const last = parts[parts.length - 1];
+    const secondLast = parts[parts.length - 2];
+    if (/^\d{5}(?:-\d{4})?$/.test(last) && /^[A-Za-z]{2}$/.test(secondLast)) {
+      // State and ZIP are separate parts: city, state, ZIP.
+      if (parts.length >= 4) {
+        lines.push(parts.slice(0, -3).join(', '));
+        lines.push(parts[parts.length - 3] + ', ' + secondLast + ' ' + last);
+      } else {
+        // No city part — just the state and ZIP on the third line.
+        lines.push(parts[0]);
+        lines.push(secondLast + ' ' + last);
+      }
+    } else {
+      lines.push(parts.slice(0, -2).join(', '));
+      lines.push(parts.slice(-2).join(', '));
+    }
   } else if (parts.length === 2) {
     lines.push(parts[0]);
     lines.push(parts[1]);
