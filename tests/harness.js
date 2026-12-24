@@ -162,9 +162,11 @@ const urlPages = new Map(); // url -> { code, text }
 let geminiReply = null; // { email, sourceUrl, optOutPageUrl } or null (no candidate)
 let geminiCalls = 0;
 const urlFetchCalls = [];
+const urlFetchOptions = [];
 global.UrlFetchApp = {
   fetch: (url, options) => {
     urlFetchCalls.push(String(url));
+    urlFetchOptions.push(options || {});
     if (String(url).indexOf('generativelanguage.googleapis.com') !== -1) {
       geminiCalls++;
       const text = geminiReply
@@ -178,8 +180,14 @@ global.UrlFetchApp = {
       };
     }
     const page = urlPages.get(String(url));
-    if (!page) return { getResponseCode: () => 404, getContentText: () => '' };
-    return { getResponseCode: () => page.code, getContentText: () => page.text };
+    if (page) return { getResponseCode: () => page.code, getContentText: () => page.text };
+    // Drive export endpoint default: the OCR read goes through UrlFetchApp
+    // (Drive.Files.export cannot send alt=media), so an unregistered
+    // export URL answers with the stub OCR text.
+    if (String(url).indexOf('/drive/v3/files/') !== -1 && String(url).indexOf('/export') !== -1) {
+      return { getResponseCode: () => 200, getContentText: () => ocrText };
+    }
+    return { getResponseCode: () => 404, getContentText: () => '' };
   },
 };
 
@@ -197,12 +205,25 @@ global.GmailApp = {
 // --- Drive stub (OCR) ---
 let ocrText = '';
 let driveCreateCalls = 0;
+let driveCreateError = null; // when set, Files.create throws new Error(this)
+let driveRemoveCalls = 0;
 global.Drive = {
   Files: {
-    create: () => { driveCreateCalls++; return { id: 'doc-1' }; },
+    create: () => {
+      driveCreateCalls++;
+      if (driveCreateError) throw new Error(driveCreateError);
+      return { id: 'doc-1' };
+    },
+    // No longer called by the code: Files.export cannot send alt=media,
+    // so the OCR read goes through UrlFetchApp (see readOcrDocText_).
     export: () => ({ getDataAsString: () => ocrText }),
-    remove: () => {},
+    remove: () => { driveRemoveCalls++; },
   },
+};
+
+// --- ScriptApp stub (OAuth token for the UrlFetchApp Drive export) ---
+global.ScriptApp = {
+  getOAuthToken: () => 'fake-token',
 };
 
 global.Logger = { log: () => {} };
@@ -245,6 +266,7 @@ module.exports = {
     scriptCache,
     urlPages,
     urlFetchCalls,
+    urlFetchOptions,
     get geminiReply() { return geminiReply; },
     set geminiReply(v) { geminiReply = v; },
     get geminiCalls() { return geminiCalls; },
@@ -253,6 +275,10 @@ module.exports = {
     set ocrText(v) { ocrText = v; },
     get driveCreateCalls() { return driveCreateCalls; },
     set driveCreateCalls(v) { driveCreateCalls = v; },
+    get driveCreateError() { return driveCreateError; },
+    set driveCreateError(v) { driveCreateError = v; },
+    get driveRemoveCalls() { return driveRemoveCalls; },
+    set driveRemoveCalls(v) { driveRemoveCalls = v; },
     set fakeMessage(m) { fakeMessage = m; },
   },
   // Functions under test, exported from the eval'd Code.gs.

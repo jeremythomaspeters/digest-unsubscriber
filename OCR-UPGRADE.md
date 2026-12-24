@@ -31,16 +31,25 @@ no USPS systems, no outside server.
 1. Enable the Advanced Drive service (v3 — what the editor adds today).
 2. Upload the scan blob to Drive as a temporary Google Doc. Drive runs OCR
    during the conversion — there is no separate OCR call in v3.
-3. Read the Doc back as plain text with `Drive.Files.export`, then trash
-   the temp Doc immediately.
+3. Read the Doc back as plain text through the Drive export endpoint
+   with `UrlFetchApp` (see `readOcrDocText_`), then trash the temp Doc
+   immediately.
 4. Run the existing return-address regex over the OCR text (same pattern
    `extractReturnAddress_` already uses), and show the text + the address
    found, so Jeremy can check it before trusting it. OCR misreads digits
    on crumpled / dark / angled envelopes — never silently use the address.
 
 No `DocumentApp` call is used on purpose: opening the temp Doc that way
-would pull in the `documents` scope, which is Sensitive. `Files.export`
-stays inside the Drive API.
+would pull in the `documents` scope, which is Sensitive. The read
+originally used `Drive.Files.export`, but that call fails in the Advanced
+Drive service with "Export requires alt=media", and the Advanced Service
+has no way to send alt=media on that call (confirmed in real Gmail Dec
+24, 2026, on a Capital One scan — after the Drive API itself was enabled,
+so the failure was the call, not the setup). The read therefore goes
+through the Drive export endpoint with `UrlFetchApp`, using the script's
+own OAuth token; that call is already covered by the
+`script.external_request` scope (declared for the email lookup), so no
+new scope is needed.
 
 ## Scope cost — read this before adding it
 
@@ -84,7 +93,7 @@ function ocrScanImage_(imageBlob) {
       { ocrLanguage: 'en', fields: 'id' }
     );
     if (!created || !created.id) return '';
-    return Drive.Files.export(created.id, 'text/plain').getDataAsString();
+    return readOcrDocText_(created.id);
   } catch (err) {
     Logger.log('OCR failed: ' + err);
     return '';
@@ -93,6 +102,21 @@ function ocrScanImage_(imageBlob) {
       try { Drive.Files.remove(created.id); } catch (e) { /* temp Doc already gone */ }
     }
   }
+}
+
+function readOcrDocText_(fileId) {
+  var response = UrlFetchApp.fetch(
+    'https://www.googleapis.com/drive/v3/files/' + fileId +
+      '/export?mimeType=text/plain&alt=media',
+    {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    }
+  );
+  if (response.getResponseCode() !== 200) {
+    throw new Error('Drive export failed: HTTP ' + response.getResponseCode());
+  }
+  return response.getContentText() || '';
 }
 
 /**

@@ -836,7 +836,7 @@ function ocrScanImage_(imageBlob) {
       { ocrLanguage: 'en', fields: 'id' }
     );
     if (!created || !created.id) return { text: '', error: 'Drive did not return a file for the OCR upload.' };
-    var text = Drive.Files.export(created.id, 'text/plain').getDataAsString();
+    var text = readOcrDocText_(created.id);
     return { text: text || '', error: '' };
   } catch (err) {
     Logger.log('OCR failed: ' + err);
@@ -846,6 +846,37 @@ function ocrScanImage_(imageBlob) {
       try { Drive.Files.remove(created.id); } catch (e) { /* temp Doc already gone */ }
     }
   }
+}
+
+/**
+ * Reads the OCR text back out of a converted Google Doc.
+ *
+ * The Advanced Drive service's Files.export cannot be used here: it fails
+ * with "Export requires alt=media", and the Advanced Service has no way to
+ * send alt=media on that call. DocumentApp is deliberately not used
+ * either — opening the Doc that way would pull in the Sensitive
+ * `documents` scope. So the read goes through the Drive export endpoint
+ * with UrlFetchApp, using the script's own OAuth token; that call is
+ * already covered by the script.external_request scope (declared for the
+ * email lookup), so no new scope is needed.
+ *
+ * @param {string} fileId The temp Doc's Drive file ID.
+ * @return {string} The Doc's plain-text content.
+ */
+function readOcrDocText_(fileId) {
+  var response = UrlFetchApp.fetch(
+    'https://www.googleapis.com/drive/v3/files/' + fileId +
+      '/export?mimeType=text/plain&alt=media',
+    {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    }
+  );
+  if (response.getResponseCode() !== 200) {
+    throw new Error('Drive export failed: HTTP ' + response.getResponseCode() +
+      ' — ' + String(response.getContentText() || '').substring(0, 200));
+  }
+  return response.getContentText() || '';
 }
 
 /**
@@ -1002,8 +1033,17 @@ function handleOcrScanClick(e) {
   var result = ocrScanByFilename_(params.messageId, params.scanFilename);
   var text;
   if (result.error) {
-    text = 'Drive OCR failed: ' + result.error +
-      '\n\nThe scan itself is probably fine — this usually means the Drive API is not enabled under Services in the Apps Script editor, or the project was not re-authorized after the drive.file scope was added. Enable it, re-authorize, and tap again.';
+    // The setup advice only applies when the error actually says the API
+    // is disabled or the authorization is stale. Other failures reach
+    // Google fine (the export call itself, for example), so claiming the
+    // API is not enabled would send Jeremy down the wrong path.
+    var advice = '';
+    if (/has not been used in project|is disabled|has not been enabled/i.test(result.error)) {
+      advice = '\n\nThe scan itself is probably fine — this usually means the Drive API is not enabled under Services in the Apps Script editor, or the project was not re-authorized after the drive.file scope was added. Enable it, re-authorize, and tap again.';
+    } else if (/not sufficient|insufficient|PERMISSION_DENIED|access denied/i.test(result.error)) {
+      advice = '\n\nThis looks like a stale authorization: run any function in the Apps Script editor and approve the prompt again, then tap again.';
+    }
+    text = 'Drive OCR failed: ' + result.error + advice;
   } else if (result.text) {
     text = 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
       (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
