@@ -310,6 +310,7 @@ module.exports = {
   handleOptOutClick,
   handleFindCompanyEmailClick,
   buildOptOutEmailBody_,
+  formatMailingAddress_,
   buildHomepageCard_,
   handleOpenRegistriesCard,
 };

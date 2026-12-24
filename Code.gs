@@ -2426,6 +2426,37 @@ function handleCreateOptOutDraft(e) {
  * TEMPLATES, DIRECTORY & STORAGE HELPERS
  * ========================================================================== */
 
+/**
+ * Formats the saved name and mailing address the way the opt-out email
+ * shows it: name on the first line, street address (with the apartment
+ * number, if there is one) on the second, city/state/ZIP on the third.
+ * The saved address is one free-text field, so it is split on commas or
+ * newlines: "352 Valley Brook Rd APT C4, Ambler, PA 19002" becomes
+ * three lines. An address with no separators is left on one line rather
+ * than guessed apart.
+ *
+ * @param {string} name
+ * @param {string} address
+ * @return {string}
+ */
+function formatMailingAddress_(name, address) {
+  const lines = [String(name || '').trim()];
+  const raw = String(address || '').trim();
+  if (!raw) return lines.join('\n');
+  let parts = raw.split(/[\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (parts.length === 1) parts = parts[0].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (parts.length >= 3) {
+    lines.push(parts.slice(0, -2).join(', '));
+    lines.push(parts.slice(-2).join(', '));
+  } else if (parts.length === 2) {
+    lines.push(parts[0]);
+    lines.push(parts[1]);
+  } else {
+    lines.push(parts[0]);
+  }
+  return lines.join('\n');
+}
+
 function buildOptOutEmailBody_(senderName, userName, userAddress) {
   // Belt and braces: the opt-out card asks for a real company name before
   // reaching this point, but no draft should ever greet a placeholder.
@@ -2439,8 +2470,7 @@ function buildOptOutEmailBody_(senderName, userName, userAddress) {
     'Please remove my name and mailing address from all promotional and marketing direct mail lists, including any prospect, catalog, or third-party rented/shared lists.',
     '',
     'Name and address to suppress:',
-    userName,
-    userAddress,
+    formatMailingAddress_(userName, userAddress),
     '',
     'I understand it may take several weeks for mailings already in production to stop. Please confirm receipt of this opt-out request.',
     '',
