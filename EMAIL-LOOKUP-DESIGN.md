@@ -1,14 +1,17 @@
 # Email lookup design — Snail Mail Unsubscriber
 
-Status: **built Dec 19, 2026** (Code.gs `handleFindCompanyEmailClick` + `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`, `verifyEmailOnPage_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key. Test files: `/tmp/test-email-lookup.js` (26 checks pass), `/tmp/test-regression.js` (parser output unchanged).
+Status: **built Dec 19, 2026** (Code.gs `handleFindCompanyEmailClick` + `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
 
 ## Goal
 
 When a sender is not in the known-sender directory, the add-on today can only ask
 the user to type the company email. This feature finds the company's *published*
-opt-out/contact email from the sender name and return address — and only offers it
-if the email is verified as actually published on the company's own site. A guessed
-email is never shown as if it were real.
+opt-out/contact email from the sender name and return address — and labels every
+address it finds "Found by search, not checked", never "verified". The add-on
+never fetches company pages, so the check is left to the user: the result card
+shows the source page address as plain text to copy and tells the user to check
+the address on the company's site before using it. A guessed email is never
+shown as if it had been checked.
 
 ## How it works
 
@@ -22,32 +25,38 @@ email is never shown as if it were real.
       [city/state from the return address, if any]. Return the email address
       and the URL of the page it is published on. If no email is published,
       say so." Model: `gemini-3.5-flash-lite` (already verified working).
-   b. **Verify** — fetch the cited URL with `UrlFetchApp` and check:
-      - the email string appears verbatim in the fetched page, AND
-      - the page's domain plausibly belongs to the company (domain contains
-        the company-name slug, or the domain is one the search cited for it).
-      Only if both pass is the email offered. If the email is not on the page,
-      treat it as not found — do not show it.
-   c. **Present** — the card shows: "Found: email@example.com — published at
-      <url>" with two buttons: "Use this email" (creates the opt-out draft,
-      same as the manual path) and "Not right" (falls back to manual entry).
+   b. **No fetch — label, don't check.** The add-on never fetches the cited
+      page or the opt-out page. A versioned deployment can only fetch
+      allowlisted URLs, and no allowlist can cover every company's site, so
+      the fetch check was removed Dec 24, 2026 (option B). An email Gemini
+      returns with a source page is offered labeled "Found by search, not
+      checked". An email with no source page is not offered at all.
+   c. **Present** — the card shows: "Found by search, not checked:
+      email@example.com", the source page address as plain text to copy, and
+      the opt-out page address the same way when the search found one.
+      Before the draft button it says: "Check this address on the company's
+      site first. The draft includes your name and home address." Two
+      buttons follow: "Use this email" (creates the opt-out draft, same as
+      the manual path) and "Not right" (falls back to manual entry).
       Nothing is sent automatically, and nothing is filled in without the
       user confirming.
-   d. **Cache** — verified results are stored in User Properties keyed by
+   d. **Cache** — search results are stored in User Properties keyed by
       normalized sender name, so repeat mailpieces from the same sender do not
-      re-query. Only verified results are cached, never guesses, and the user
-      can correct a cached entry by using manual entry.
+      re-query. A saved result is shown again with the same "Found by search,
+      not checked" label — an old cached result written when the add-on still
+      fetched pages is never treated as a verification. Results expire after
+      30 days, and the user can correct a cached entry by using manual entry.
 4. If no email is published (common — many companies only offer a form or a
    phone), the search may return the official opt-out page URL instead. That
-   is verified only by a successful fetch (page exists), and the card labels
-   it as a page link, not an email.
+   address is shown as plain text to copy — never fetched, never a link or
+   button — and the card says no published email was found.
 
-## The verification rule (the whole point)
+## The no-fetch rule (the whole point)
 
-The LLM is used to *find* a candidate, never to *vouch* for it. The fetch check
-is the guard against hallucinated addresses: an email that does not literally
-appear on the company's own page is never offered. This is what makes the
-feature trustworthy instead of a guesser.
+The LLM is used to *find* a candidate, never to *vouch* for it. Nothing in
+the add-on checks the candidate: the guard against a hallucinated address
+is the label and the warning — the user checks the address on the company's
+own site before the draft is created. Nothing is ever shown as "verified".
 
 ## API key — Jeremy's test key is NOT used
 
@@ -117,7 +126,7 @@ New "Optional email lookup" section in PRIVACY.md (and the docs/Wix pages when
 they are updated): what is sent (sender name and return address only), to whom
 (Google's Gemini API), that it is sent only when the user taps the button, that
 a BYOK key is stored in the user's own User Properties and never shared, and
-that verified results are cached per sender. Effective date bumped. The lookup
+that search results are cached per sender. Effective date bumped. The lookup
 is off unless the user sets a key and taps the button.
 
 ## Failure modes
@@ -125,13 +134,14 @@ is off unless the user sets a key and taps the button.
 - No published email → card says so, offers the opt-out page/phone if the
   search found one, else manual entry.
 - Search or API failure → the error is shown; manual entry stays available.
-- Email found but not verifiable on the cited page → treated as not found.
+- Email found but with no source page → not offered.
 - No API key set → settings card, not an error.
 
 ## Testing plan
 
-- Node tests for the verifier: email-in-page check, domain plausibility check,
-  negative cases (email absent from the page, wrong-domain page).
+- Node tests for the search-only lookup: no fetch to company pages, the
+  not-checked label and warning, plain-text page addresses, no links or
+  buttons, legacy cached results shown as not checked.
 - Live tests against known senders:
   - Capital One → must return "none found" (no published opt-out email;
     its route is OptOutPrescreen / phone). This is the key negative test:
@@ -148,7 +158,7 @@ is off unless the user sets a key and taps the button.
 Jeremy's test Gemini key returned HTTP 429 (quota exhausted) on both calls,
 so testing stopped there per the rate-limit rules (no retries). The request
 shape (`tools: [{google_search: {}}]`, `groundingMetadata.groundingChunks`)
-was confirmed from Google's own JS SDK sample instead, and the verifier,
+was confirmed from Google's own JS SDK sample instead, and the lookup,
 parser, orchestration, and cache were all tested locally with stubbed
 responses (26 checks pass). The three live cases above still need running
 with Jeremy's own key once he sets it in the add-on — that is the real test
@@ -157,11 +167,13 @@ of the feature.
 ## What it does NOT do
 
 - Never auto-sends anything; the draft is created only on the user's tap.
-- Never shows an unverified email as if it were verified.
+- Never shows a looked-up email as verified — every one is labeled
+  "Found by search, not checked", and the card warns the user to check it
+  on the company's site first.
 - Never uses Jeremy's test Gemini key; never hard-codes any key in Code.gs.
 - Never replaces the directory: a directory match still wins over a lookup,
   and a lookup result for a sender can be promoted into the directory by hand
-  once verified.
+  once checked on the company's site.
 
 ## Open decisions (Jeremy's)
 
