@@ -73,4 +73,34 @@ check('the opt-out email body shows the three-line block', () => {
   assert.ok(body.indexOf('Thank you,\nAlex Morgan') !== -1);
 });
 
-console.log('opt-out address format: ' + passed + '/9 checks passed');
+// The digest card footer shows the same three-line form, so the city
+// lands on the third line however the address was saved — no hand-edit
+// of the stored address needed.
+function footerTextFor(storedAddress) {
+  h.stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+  h.stubs.userProps.setProperty('DU_USER_ADDRESS', storedAddress);
+  const card = h.buildDigestCard_(
+    { counts: { mailpieces: 1, packages: 0 },
+      mailpieces: [{ senderName: 'AARP', isRealScan: false, hasExplicitSender: true, returnAddress: '' }],
+      packages: [] },
+    { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
+  h.stubs.userProps.deleteProperty('DU_USER_NAME');
+  h.stubs.userProps.deleteProperty('DU_USER_ADDRESS');
+  const w = h.allWidgets(card).find((x) => x.topLabel && x.topLabel.indexOf('Saved Mailing Info') === 0);
+  assert.ok(w, 'Saved Mailing Info widget present');
+  return w.text;
+}
+
+check('digest footer shows the city on the third line for the comma form', () => {
+  assert.strictEqual(
+    footerTextFor('123 Main St APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+});
+
+check('digest footer shows the city on the third line for the hand-edited newline form', () => {
+  assert.strictEqual(
+    footerTextFor('123 Main St APT 4\nSpringfield, IL 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+});
+
+console.log('opt-out address format: ' + passed + '/11 checks passed');
