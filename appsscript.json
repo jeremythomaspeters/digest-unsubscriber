@@ -15,6 +15,10 @@
     "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/script.external_request"
   ],
+  "urlFetchWhitelist": [
+    "https://www.googleapis.com/drive/v3/files/",
+    "https://generativelanguage.googleapis.com/"
+  ],
   "addOns": {
     "common": {
       "name": "Digest Unsubscriber",
@@ -42,7 +46,9 @@
         "https://www.uline.com/",
         "https://www.aarp.org/",
         "https://www.spectrum.com/",
-        "https://www.directmail.com/mail_preference/"
+        "https://www.directmail.com/mail_preference/",
+        "https://giantfoodstores.com/",
+        "https://amblerambulance.org/"
       ]
     },
     "gmail": {
