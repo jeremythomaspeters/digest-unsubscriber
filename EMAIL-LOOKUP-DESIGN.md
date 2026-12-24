@@ -146,8 +146,10 @@ is off unless the user sets a key and taps the button.
   - Capital One → must return "none found" (no published opt-out email;
     its route is OptOutPrescreen / phone). This is the key negative test:
     the feature must not invent one.
-  - Giant Food Stores → `info@giantfoodstores.com` is published; the lookup
-    should agree with the directory entry.
+  - Giant Food Stores → `info@giantfoodstores.com` bounces (550 5.4.1
+    Recipient address rejected, Dec 24, 2026), so the directory entry is
+    web-form only now; the lookup should not offer that address as the
+    opt-out contact.
   - Community Ambulance Association of Ambler → `support@amblerambulance.org`
     is published in their site footer; the lookup should agree.
 - Cache test: a second lookup for the same sender makes no API call.

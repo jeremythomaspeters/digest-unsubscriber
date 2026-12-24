@@ -47,4 +47,33 @@ check('sample digest still finds 1 package', digest.packages.length === 1);
 const valpak = digest.mailpieces.find((p) => p.senderName === 'Valpak');
 check('Valpak piece still flagged junk', valpak && valpak.isJunk === true);
 
+// Giant Food Stores is web-form only: info@giantfoodstores.com bounces
+// (550 5.4.1, Dec 24, 2026), so the directory entry carries no email and
+// the card must offer the Privacy Center form, not a draft.
+const giant = h.lookupKnownSender_('Giant Food Stores');
+check('Giant directory entry has no email', giant && giant.email === '');
+check('Giant directory entry keeps the Privacy Center URL',
+  giant && giant.webUrl === 'https://giantfoodstores.com/privacy-center');
+const giantCard = h.buildSenderOptOutCard_({
+  senderName: 'Giant Food Stores',
+  hasExplicitSender: 'true',
+  returnAddress: '',
+  isJunk: 'false',
+  isCurrentResident: 'false',
+  isRealScan: 'false',
+  messageId: 'msg-1',
+});
+check('Giant card is the web opt-out card, not the email card',
+  giantCard.header.subtitle === 'Direct mail / web opt-out');
+check('Giant card has no email-draft section',
+  !giantCard.sections.some((s) => s.header === 'Email Opt-Out Draft'));
+check('Giant card offers no draft to the dead address',
+  !allWidgets(giantCard).some((w) => w.composeAction && w.composeAction.parameters &&
+    w.composeAction.parameters.recipient === 'info@giantfoodstores.com'));
+check('Giant card explains why there is no email option',
+  h.allText(giantCard).indexOf('bounces') !== -1);
+check('Giant card opens the Privacy Center form',
+  allWidgets(giantCard).some((w) => w.kind === 'textButton' && w.openLink &&
+    w.openLink.url === 'https://giantfoodstores.com/privacy-center'));
+
 finish('regression smoke');

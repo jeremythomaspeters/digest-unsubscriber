@@ -157,10 +157,10 @@ const KNOWN_SENDER_DIRECTORY = [
     aliases: ['giant food stores', 'giant food', 'giant', 'the giant company'],
     ocrAliases: ['giant food stores', 'giant food', 'the giant company'],
     displayName: 'Giant Food Stores (The GIANT Company)',
-    email: 'info@giantfoodstores.com',
+    email: '',
     webUrl: 'https://giantfoodstores.com/privacy-center',
     mailingAddress: 'The GIANT Company\n1149 Harrisburg Pike\nCarlisle, PA 17013',
-    notes: 'No published opt-out email: info@giantfoodstores.com is their general customer-service email. The official opt-out route is the Privacy Center form or 1-888-814-4268. Allow up to 3 months.'
+    notes: 'No published opt-out email: info@giantfoodstores.com bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026) — Giant\'s server does not accept mail to it. The official opt-out route is the Privacy Center form or 1-888-814-4268. Allow up to 3 months.'
   },
   {
     aliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
