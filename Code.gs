@@ -976,8 +976,11 @@ function ocrScanByFilename_(messageId, scanFilename) {
       break;
     }
   }
-  // Reuse the parser's own address pattern on the OCR text.
-  result.returnAddress = extractReturnAddress_('', result.text);
+  // Reuse the parser's own address pattern on the OCR text, with a
+  // noise-tolerant fallback: envelope background print (repeated
+  // CONGRATS! on the Capital One scan) lands between the street/PO Box
+  // and the city/state/ZIP, so the single-pattern match finds nothing.
+  result.returnAddress = extractReturnAddressFromOcrText_(result.text);
   // A distinctive-alias match on the OCR text is a confirmed sender for
   // the opt-out flow: the digest never named this sender, so without it
   // the card would fall back to "Envelope Scan #N".
@@ -995,6 +998,50 @@ function ocrScanByFilename_(messageId, scanFilename) {
     setOcrCache_(messageId, scanFilename, result);
   }
   return result;
+}
+
+/**
+ * Noise-tolerant return-address extraction for OCR text. Envelope
+ * background print (repeated words like CONGRATS! on the Capital One
+ * scan) lands between the street/PO Box and the city/state/ZIP, so the
+ * parser's single-pattern match either finds nothing or returns an
+ * address with the background words inside it. So the parts are found
+ * separately first: the sender's P.O. Box (else a street address), then
+ * the first city/state/ZIP after it, with the result built from just
+ * those two parts. The P.O. Box is preferred because the recipient's
+ * street address can appear on the same scan. Falls back to the
+ * parser's pattern for clean text and for street addresses without a
+ * recognized suffix.
+ *
+ * @param {string} text OCR text from one envelope scan.
+ * @return {string} "P.O. Box 85149, Richmond, VA 23295-0001" style
+ *     address, or '' when no address parts are found.
+ */
+function extractReturnAddressFromOcrText_(text) {
+  var clean = String(text || '');
+  var anchor = clean.match(/P\.?\s*O\.?\s*Box\s+\d+/i);
+  var anchorIndex = -1;
+  var anchorText = '';
+  if (anchor) {
+    anchorIndex = anchor.index;
+    anchorText = anchor[0];
+  } else {
+    var street = clean.match(/\b\d{1,6}\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i);
+    if (street) {
+      anchorIndex = street.index;
+      anchorText = street[0];
+    }
+  }
+  if (anchorIndex !== -1) {
+    var rest = clean.substring(anchorIndex + anchorText.length, anchorIndex + anchorText.length + 500);
+    // The city name stays on one line: allowing newlines here would let
+    // it swallow the background print sitting above the real city.
+    var city = rest.match(/([A-Za-z][A-Za-z. ]{1,30}),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
+    if (city) {
+      return normalizeWhitespace_(anchorText) + ', ' + normalizeWhitespace_(city[1]) + ', ' + city[2] + ' ' + city[3];
+    }
+  }
+  return extractReturnAddress_('', text);
 }
 
 /**
