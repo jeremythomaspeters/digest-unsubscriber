@@ -1896,10 +1896,14 @@ function buildDigestCard_(digestData, messageMeta) {
     .setHeader('Your Saved Info & Tools');
 
   if (profile.name && profile.address) {
+    // Show the saved address in the same three-line form as the opt-out
+    // email (name / street + apartment / city, state ZIP) instead of the
+    // raw stored text, so the city always lands on the third line no
+    // matter how the address was saved.
     settingsSection.addWidget(
       CardService.newDecoratedText()
         .setTopLabel('Saved Mailing Info (stored locally in your Google account)')
-        .setText(escapeHtml_(profile.name) + '\n' + escapeHtml_(profile.address))
+        .setText(escapeHtml_(formatMailingAddress_(profile.name, profile.address)))
         .setWrapText(true)
     );
   } else {
