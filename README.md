@@ -7,7 +7,7 @@
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy), fetches the cited company page to verify a found email, and only offers an email it verifies on the company's own site; an address it cannot tie to the sender is shown labeled unverified instead.
+> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy). Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company's site, so check it yourself before using it.
 
 ## Privacy & Terms
 
@@ -40,7 +40,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 | `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
 | `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
 | `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
-| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key) and fetches the cited company page to verify a found email. Only used when you tap "Find contact email". |
+| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key). It never fetches company pages. Only used when you tap "Find contact email". |
 
 ---
 

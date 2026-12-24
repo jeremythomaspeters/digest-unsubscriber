@@ -1,6 +1,6 @@
 # Terms of Service — Digest Unsubscriber
 
-**Effective date:** December 23, 2026
+**Effective date:** December 24, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -63,13 +63,12 @@ The add-on requests six permissions: run as a Gmail add-on; view the email
 messages you have open while it is running; manage drafts and send emails
 when you interact with it (it creates drafts for you to review and send
 yourself and never sends email on its own); view and manage data associated
-with the application (your name, address, Gemini API key, and verified
+with the application (your name, address, Gemini API key, and saved
 email-lookup results, stored in your own account); create new files or
 change existing files you open with the app (the optional scan OCR uploads
 an envelope image to your own Google Drive as a temporary document, reads
 it as text, and deletes it); and connect to an external service (the
-optional email lookup calls Google's Gemini API and fetches the company's
-published page to verify a found email, only when you tap it). The
+optional email lookup calls Google's Gemini API only when you tap it). The
 Privacy Policy describes each of these in detail.
 
 ## 9. Contact

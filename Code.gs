@@ -8,9 +8,10 @@
  * No external servers. Optional on-tap scan OCR uses Google Drive inside
  * your own account (see ocrScanImage_). Optional on-tap email lookup sends
  * the sender name and return address to the Gemini API with Google Search
- * grounding, using your own API key, and only offers an email it verifies
- * on the company's own site — anything it cannot tie to the sender is
- * shown labeled unverified instead (see lookupCompanyEmail_).
+ * grounding, using your own API key. It never fetches company pages, so
+ * every looked-up email is labeled "Found by search, not checked" — never
+ * "verified" — and the source and opt-out page addresses are shown as
+ * plain text to copy, not links (see lookupCompanyEmail_).
  */
 
 const PROP_KEYS = {
@@ -59,7 +60,7 @@ const REGISTRIES = [
 
 /**
  * Built-in directory of known opt-out contacts, starting with the registries
- * and common verified national mailers. Entries with `email` allow drafting an
+ * and common established national mailers. Entries with `email` allow drafting an
  * opt-out email directly; entries with only `webUrl`/`mailingAddress` fall back
  * to showing the address and web opt-out link.
  */
@@ -177,7 +178,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.optoutprescreen.com/',
     mailingAddress: 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001',
-    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com or 1-888-567-8688 (the credit bureaus\' opt-out, 5 years online or permanent by mail). Direct postal-marketing opt-out: call Capital One at 1-888-817-2970. Return address verified from the Dec 18, 2026 envelope scan.'
+    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com or 1-888-567-8688 (the credit bureaus\' opt-out, 5 years online or permanent by mail). Direct postal-marketing opt-out: call Capital One at 1-888-817-2970. Return address read from the Dec 18, 2026 envelope scan.'
   }
 ];
 
@@ -1257,9 +1258,15 @@ function handleGoBack(e) {
 
 /**
  * Looks up a company's published contact email: Gemini with Google Search
- * grounding finds a candidate and its source page; the page is then fetched
- * and the email must appear verbatim on it before it is offered. The LLM
- * finds; the fetch verifies. Only verified results are cached.
+ * grounding finds a candidate, its source page, and an opt-out page.
+ * The add-on never fetches company pages — a versioned deployment can
+ * only fetch allowlisted URLs, and no allowlist can cover every
+ * company's site. So every looked-up email is labeled "Found by search,
+ * not checked", never "verified", and the source and opt-out page
+ * addresses are shown as plain text to copy, not links. The result card
+ * tells the user to check the address on the company's site before
+ * using it. Search results are cached for 30 days; a saved result is
+ * shown again with the same "not checked" label.
  *
  * @param {string} senderName
  * @param {string} returnAddress
@@ -1271,25 +1278,13 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   if (key) {
     const cached = getLookupCache_(key);
     if (cached) {
-      // A saved lookup is re-checked against its source page before being
-      // shown again: pages change, and a stale verification must not be
-      // offered as current.
-      let status = 'not_found';
-      try {
-        status = verifyEmailOnPage_(cached.email, cached.sourceUrl, senderName);
-      } catch (err) {
-        status = 'not_found';
-      }
-      if (status === 'verified') {
-        cached.cached = true;
-        return cached;
-      }
-      if (status === 'unverified') {
-        return { status: 'unverified', email: cached.email, sourceUrl: cached.sourceUrl, pageUrl: '', message: '', cached: true };
-      }
-      // The email is gone from its source page: drop the stale entry and
-      // run a fresh lookup below.
-      deleteLookupCache_(key);
+      // A saved lookup is shown again as it was saved: found by
+      // search, not checked. An old saved result was written when the
+      // add-on still fetched the source page, so its saved status is
+      // never treated as a verification — the card labels it the same
+      // way as a fresh search result.
+      cached.cached = true;
+      return cached;
     }
   }
 
@@ -1306,37 +1301,13 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   }
 
   if (candidate && candidate.email && candidate.sourceUrl) {
-    let status = 'not_found';
-    try {
-      status = verifyEmailOnPage_(candidate.email, candidate.sourceUrl, senderName);
-    } catch (err) {
-      status = 'not_found';
-    }
-    if (status === 'verified') {
-      const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: '', message: '', cached: false };
-      if (key) setLookupCache_(key, result);
-      return result;
-    }
-    if (status === 'unverified') {
-      // The address is on the cited page, but the page cannot be tied to
-      // the sender. Offer it labeled unverified — never as verified — and
-      // do not cache it as a found result.
-      return { status: 'unverified', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: '', message: '', cached: false };
-    }
-    // Email not on its cited page at all: never offer it. Fall through
-    // to the page-only path if the search found an opt-out page instead.
+    const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: candidate.pageUrl || '', message: '', cached: false };
+    if (key) setLookupCache_(key, result);
+    return result;
   }
 
   if (candidate && candidate.pageUrl) {
-    let pageOk = false;
-    try {
-      pageOk = checkPageExists_(candidate.pageUrl);
-    } catch (err) {
-      pageOk = false;
-    }
-    if (pageOk) {
-      return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
-    }
+    return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
   }
 
   return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
@@ -1428,171 +1399,9 @@ function parseLookupJson_(text) {
   }
 }
 
-/**
- * Fetches a page and checks the email appears verbatim on it (raw HTML,
- * entity-decoded text, and hex-entity-decoded text). The page must also
- * belong to the sender: the page's registered domain must match the
- * whole company name, or a domain listed for a known sender (see
- * hostMatchesSender_). A matching email domain alone is not enough —
- * help@random-blog.com on random-blog.com says nothing about "Acme".
- *
- * @param {string} email
- * @param {string} url
- * @param {string} senderName
- * @return {'verified'|'unverified'|'not_found'} 'unverified' means the
- *     email is on the page but the page cannot be tied to the sender;
- *     'not_found' means the email is not on the page or the page did not
- *     load.
- */
-function verifyEmailOnPage_(email, url, senderName) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail || cleanEmail.indexOf('@') === -1) return 'not_found';
-  const host = hostFromUrl_(url);
-  if (!host) return 'not_found';
-
-  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  if (response.getResponseCode() !== 200) return 'not_found';
-  const html = response.getContentText() || '';
-  const decoded = decodeHtmlEntities_(html).replace(/&#x([0-9a-f]+);/gi, function (_, hex) {
-    return String.fromCharCode(parseInt(hex, 16));
-  });
-  const found = html.toLowerCase().indexOf(cleanEmail) !== -1 ||
-    decoded.toLowerCase().indexOf(cleanEmail) !== -1;
-  if (!found) return 'not_found';
-
-  const emailDomain = cleanEmail.split('@')[1];
-  const hostIsEmailDomain = host === emailDomain || host.endsWith('.' + emailDomain);
-  if (hostMatchesSender_(host, senderName)) return 'verified';
-  if (hostIsEmailDomain && domainMatchesSender_(emailDomain, senderName)) return 'verified';
-  return 'unverified';
-}
 
 /**
- * Checks a URL fetches successfully (2xx/3xx). Used for the opt-out-page
- * fallback, where only the page's existence is verified.
- *
- * @param {string} url
- * @return {boolean}
- */
-function checkPageExists_(url) {
-  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  const code = response.getResponseCode();
-  return code >= 200 && code < 400;
-}
-
-/**
- * Extracts the host (without www.) from a URL, or '' when unparseable.
- *
- * @param {string} url
- * @return {string}
- */
-function hostFromUrl_(url) {
-  const m = String(url || '').trim().toLowerCase().match(/^https?:\/\/([^\/:?#]+)/);
-  if (!m) return '';
-  return m[1].replace(/^www\./, '');
-}
-
-/**
- * Filler words dropped from a company name when building a slug or
- * checking whether a host belongs to the sender.
- */
-const COMPANY_SLUG_STOPWORDS = ['the', 'company', 'inc', 'llc', 'corp', 'corporation', 'co', 'ltd', 'stores', 'store', 'group', 'association', 'of', 'and'];
-
-/**
- * The distinctive words of a company name: lowercased, punctuation
- * stripped, filler words dropped.
- *
- * @param {string} name
- * @return {string[]}
- */
-function distinctiveSenderWords_(name) {
-  return String(name || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
-    .filter(function (w) {
-      return w && COMPANY_SLUG_STOPWORDS.indexOf(w) === -1;
-    });
-}
-
-/**
- * Builds a slug from a company name for domain matching: lowercased words
- * joined, dropping common filler words (the, company, inc, stores, ...).
- *
- * @param {string} name
- * @return {string}
- */
-function companySlug_(name) {
-  return distinctiveSenderWords_(name).join('');
-}
-
-/**
- * The registered domain (eTLD+1) of a host, approximated by taking the
- * last two labels — three when the second-to-last label is a common
- * two-part public suffix (co.uk, com.au, ...). Subdomains are dropped,
- * so support.acme.com and acme.com give the same registered domain.
- * This is an approximation, not a public-suffix-list lookup.
- *
- * @param {string} host
- * @return {string}
- */
-function registeredDomain_(host) {
-  const labels = String(host || '').toLowerCase().split('.').filter(function (l) { return l; });
-  if (labels.length <= 2) return labels.join('.');
-  const twoPartSuffixes = ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'];
-  if (twoPartSuffixes.indexOf(labels[labels.length - 2]) !== -1) {
-    return labels.slice(-3).join('.');
-  }
-  return labels.slice(-2).join('.');
-}
-
-/**
- * Whether a host belongs to the sender. A single shared word is not
- * enough — 'bank' in bankrate.com says nothing about "First National
- * Bank", 'capital' in capitalgazette.com says nothing about "Capital
- * One", and 'american' in american-removals.com says nothing about the
- * "American Cancer Society". Two ways to match:
- *   1. the registered domain's label (hyphens stripped) equals the
- *      whole company-name slug, e.g. firstnationalbank.com for
- *      "First National Bank", or
- *   2. the registered domain equals a domain listed for a known sender
- *      (the KNOWN_SENDER_DIRECTORY entry's webUrl), e.g.
- *      giantfoodstores.com for "Giant Food Stores" — the slug there
- *      is "giantfood", so the listed domain is what ties the page to
- *      the sender.
- * Anything else returns false and the result is labeled unverified,
- * not trusted.
- *
- * @param {string} host
- * @param {string} senderName
- * @return {boolean}
- */
-function hostMatchesSender_(host, senderName) {
-  const h = String(host || '').toLowerCase();
-  if (!h) return false;
-  const reg = registeredDomain_(h);
-  const label = reg.split('.')[0].replace(/-/g, '');
-  const slug = companySlug_(senderName);
-  if (slug && label === slug) return true;
-  const known = lookupKnownSender_(senderName, false);
-  if (known && known.webUrl) {
-    const knownReg = registeredDomain_(hostFromUrl_(known.webUrl));
-    if (knownReg && knownReg === reg) return true;
-  }
-  return false;
-}
-
-/**
- * Whether an email domain plausibly belongs to the sender (same test as
- * the host, applied to the domain).
- *
- * @param {string} domain
- * @param {string} senderName
- * @return {boolean}
- */
-function domainMatchesSender_(domain, senderName) {
-  return hostMatchesSender_(domain, senderName);
-}
-
-/**
- * Saved lookup results expire after 30 days: a verified email can go
+ * Saved lookup results expire after 30 days: a saved email can go
  * stale, and a missing timestamp means the entry predates expiry
  * tracking, so it is treated as expired too.
  */
@@ -1615,18 +1424,10 @@ function setLookupCache_(senderKey, result) {
   try {
     PropertiesService.getUserProperties().setProperty(
       PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey,
-      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: '', message: '', cached: false, savedAt: Date.now() })
+      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: result.pageUrl || '', message: '', cached: false, savedAt: Date.now() })
     );
   } catch (err) {
     // Cache is best-effort; a failure here must not break the lookup.
-  }
-}
-
-function deleteLookupCache_(senderKey) {
-  try {
-    PropertiesService.getUserProperties().deleteProperty(PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey);
-  } catch (err) {
-    // Best-effort; a stale entry that cannot be deleted simply expires.
   }
 }
 
@@ -1687,17 +1488,34 @@ function handleFindCompanyEmailClick(e) {
     ));
   } else if (result.status === 'found') {
     const section = CardService.newCardSection()
-      .setHeader('Verified — check this is right')
+      .setHeader('Found by search, not checked')
       .addWidget(
         CardService.newDecoratedText()
-          .setTopLabel('Published contact email')
+          .setTopLabel('Contact email (found by search)')
           .setText(result.email)
           .setWrapText(true)
       )
       .addWidget(
         CardService.newTextParagraph().setText(
-          'Verified: this address appears on the company\'s own site — <a href="' + escapeHtml_(result.sourceUrl) + '">source page</a>.' +
+          'Found by search, not checked. The add-on did not check this address on the company\'s site.' +
           (result.cached ? ' (from your saved lookups)' : '')
+        )
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Source page — copy the address and open it in your browser: ' + escapeHtml_(result.sourceUrl)
+        )
+      );
+    if (result.pageUrl) {
+      section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
+        )
+      );
+    }
+    section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Check this address on the company\'s site first. The draft includes your name and home address.'
         )
       )
       .addWidget(
@@ -1722,56 +1540,18 @@ function handleFindCompanyEmailClick(e) {
           .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
       );
     cardBuilder.addSection(section);
-  } else if (result.status === 'unverified') {
-    const section = CardService.newCardSection()
-      .setHeader('Not verified — check this is right')
-      .addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel('Unverified contact email')
-          .setText(result.email)
-          .setWrapText(true)
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'This address appears on <a href="' + escapeHtml_(result.sourceUrl) + '">this page</a>, but the add-on could not confirm the page belongs to ' + escapeHtml_(senderName) + '. It may be the right contact, or it may belong to someone else — check the page yourself before using it.' +
-          (result.cached ? ' (from your saved lookups, re-checked just now)' : '')
-        )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Use This Email Anyway')
-          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-          .setComposeAction(
-            CardService.newAction()
-              .setFunctionName('handleCreateOptOutDraft')
-              .setParameters({
-                recipient: result.email,
-                senderName: senderName,
-                userName: profile.name,
-                userAddress: profile.address
-              }),
-            CardService.ComposedEmailType.STANDALONE_DRAFT
-          )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Not Right — Go Back')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-      );
-    cardBuilder.addSection(section);
   } else if (result.status === 'page_only') {
     cardBuilder.addSection(CardService.newCardSection()
       .setHeader('No published email — opt-out page found')
       .addWidget(
         CardService.newTextParagraph().setText(
-          'No contact email is published for this company, but an official opt-out page was found. Use the page below, or enter an email yourself on the previous card.'
+          'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
         )
       )
       .addWidget(
-        CardService.newTextButton()
-          .setText('Open Official Opt-Out Page')
-          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-          .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
+        CardService.newTextParagraph().setText(
+          'Opt-out page: ' + escapeHtml_(result.pageUrl)
+        )
       )
       .addWidget(
         CardService.newTextButton()
@@ -1859,6 +1639,7 @@ function buildHomepageCard_() {
     .addWidget(
       CardService.newTextParagraph().setText(
         'The "Find contact email" button searches the web for a company\'s published contact email. ' +
+        'Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
@@ -2465,7 +2246,7 @@ function buildSenderOptOutCard_(params) {
       )
       .addWidget(
         CardService.newTextParagraph().setText(
-          'Don\'t know the email? The lookup searches the web for the company\'s <b>published</b> contact email and only offers it if it is verified on the company\'s own site. It needs your own Gemini API key — set it on the add-on home card first.'
+          'Don\'t know the email? The lookup searches the web for the company\'s <b>published</b> contact email. Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. It needs your own Gemini API key — set it on the add-on home card first.'
         )
       )
       .addWidget(
