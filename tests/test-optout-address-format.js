@@ -35,6 +35,21 @@ check('newline-separated address formats the same way', () => {
     'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
 });
 
+check('state and ZIP as separate comma parts join into one city line', () => {
+  assert.strictEqual(
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+  assert.strictEqual(
+    h.formatMailingAddress_('Alex Morgan', '123 Main St, APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St, APT 4\nSpringfield, IL 62701');
+  assert.strictEqual(
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4\nSpringfield\nIL\n62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+  assert.strictEqual(
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701-4343'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+});
+
 check('ZIP+4 stays on the city line', () => {
   assert.strictEqual(
     h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL 62701'),
@@ -58,4 +73,4 @@ check('the opt-out email body shows the three-line block', () => {
   assert.ok(body.indexOf('Thank you,\nAlex Morgan') !== -1);
 });
 
-console.log('opt-out address format: ' + passed + '/8 checks passed');
+console.log('opt-out address format: ' + passed + '/9 checks passed');
