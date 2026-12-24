@@ -303,6 +303,7 @@ module.exports = {
   testParseDigestHtml,
   getSampleDigestHtml_,
   buildDigestCard_,
+  isUspsHouseSender_,
   buildSenderOptOutCard_,
   buildUnnamedSenderCard_,
   handleSetSenderNameAndContinue,
