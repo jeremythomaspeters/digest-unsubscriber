@@ -8,6 +8,8 @@ Digest Unsubscriber is a Gmail add-on that helps you opt out from the senders
 of physical mail shown inside USPS Informed Delivery daily digest emails.
 This policy explains what the add-on does with your information.
 
+Digest Unsubscriber is not affiliated with or endorsed by USPS.
+
 ## What the add-on does
 
 When you open a USPS Informed Delivery daily digest email in Gmail, the
