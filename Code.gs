@@ -1122,8 +1122,8 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
     ' to contact about stopping its physical mail. ' +
     'Prefer an opt-out, privacy, or customer-service email. If the company publishes no opt-out email, ' +
     'return its best published general contact email instead — check the company\'s contact page and any ' +
-    'broker/employer or provider contact page; an address published there is acceptable even if it is ' +
-    'meant for brokers, employers, or providers rather than members. ' +
+    'broker/employer or provider contact page or contact sheet — contact sheets are often PDF files; ' +
+    'an address published there is acceptable even if it is meant for brokers, employers, or providers rather than members. ' +
     'Reply with JSON only: {"email": "the email address or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
     '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
@@ -1195,7 +1195,7 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
 function findGeneralContactEmailViaGemini_(apiKey, senderName) {
   const prompt =
     'Find the general contact email published on the website of the company "' + senderName + '". ' +
-    'Look at the company\'s contact page, terms page, and about page — the address is often a general one like questions@, info@, or contact@. ' +
+    'Look at the company\'s contact page, terms page, and about page, and any broker/employer contact sheet (often a PDF file) — the address is often a general one like questions@, info@, or contact@. ' +
     'Reply with JSON only: {"email": "the published email address, or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null"}. ' +
     'If the company publishes no email address, set both to null — never invent an address.';
@@ -2113,43 +2113,13 @@ function buildSenderOptOutCard_(params) {
   // The lookup runs when the card opens and its results land below
   // the return address section — there is no "Find Contact Email"
   // button anymore.
-  const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile);
+  addLookupResultSection_(card, senderName, displayReturnAddress, profile);
 
-  const customEmailSection = CardService.newCardSection()
-    .setHeader('Enter Company Email')
-    .addWidget(
-      CardService.newTextInput()
-        .setFieldName('customRecipientEmail')
-        .setTitle('Sender Privacy / Opt-Out Email')
-        .setHint('e.g. privacy@company.com')
-    )
-    .addWidget(
-      CardService.newTextButton()
-        .setText('Create Draft to This Email')
-        .setComposeAction(
-          CardService.newAction()
-            .setFunctionName('handleCreateOptOutDraft')
-            .setParameters({
-              recipient: '',
-              senderName: senderName,
-              userName: profile.name,
-              userAddress: profile.address
-            }),
-          CardService.ComposedEmailType.STANDALONE_DRAFT
-        )
-    )
-    .addWidget(
-      CardService.newTextParagraph().setText(
-        'If the address above is wrong or missing, enter the company\'s privacy or opt-out email yourself.'
-      )
-    );
-
-  // No published email found (nothing published, or only an opt-out
-  // page): there is nothing to draft to, so the manual-entry box is
-  // hidden — it would only invite a guessed address.
-  if (lookupResult.status !== 'not_found' && lookupResult.status !== 'page_only') {
-    card.addSection(customEmailSection);
-  }
+  // The manual "Enter Company Email" box is never shown for any
+  // company (Dec 25, 2026): the add-on only ever drafts to an address
+  // the search found and labeled "Found by search, not checked". A
+  // typed-in address would be a guess, and the lookup — with its
+  // second pass — is the way an address gets onto the card.
 
   card.addSection(
     CardService.newCardSection().addWidget(
