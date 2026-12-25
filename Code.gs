@@ -93,6 +93,19 @@ function handleOpenRegistriesCard(e) {
 }
 
 /**
+ * Universal action from the add-on's ⋮ menu: opens the Email Lookup card.
+ * The Gemini API key settings live here now instead of on the home card.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleOpenLookupCard(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(buildLookupCard_()))
+    .build();
+}
+
+/**
  * Gmail contextual trigger fired when a message is opened.
  * Activates digest parsing only for USPS Informed Delivery daily digest emails.
  *
@@ -964,7 +977,7 @@ function handleSaveLookupKeyClick(e) {
   }
   PropertiesService.getUserProperties().setProperty(PROP_KEYS.LOOKUP_API_KEY, key);
   return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildHomepageCard_()))
+    .setNavigation(CardService.newNavigation().updateCard(buildLookupCard_()))
     .setNotification(CardService.newNotification().setText('Saved Gemini API key. Email lookup is ready.'))
     .build();
 }
@@ -972,7 +985,7 @@ function handleSaveLookupKeyClick(e) {
 function handleClearLookupKeyClick(e) {
   PropertiesService.getUserProperties().deleteProperty(PROP_KEYS.LOOKUP_API_KEY);
   return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildHomepageCard_()))
+    .setNavigation(CardService.newNavigation().updateCard(buildLookupCard_()))
     .setNotification(CardService.newNotification().setText('Cleared saved key.'))
     .build();
 }
@@ -1439,6 +1452,25 @@ function buildHomepageCard_() {
           'Open a USPS Informed Delivery daily digest email (from email.informeddelivery.usps.com or subject starting with "Your Daily Digest") to inspect senders and create opt-out requests.'
         )
       )
+    );
+
+  return card.build();
+}
+
+/**
+ * Email Lookup card, opened from the add-on's ⋮ menu. This is where the
+ * optional Gemini API key (BYOK) lives now — it used to sit on the home
+ * card. Same section, same behavior: the key is stored in the user's own
+ * User Properties, never pre-filled, only a status line.
+ *
+ * @return {CardService.Card}
+ */
+function buildLookupCard_() {
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Email Lookup')
+        .setSubtitle('Optional — your own Gemini API key')
     );
 
   // Optional email lookup settings (BYOK): the user's own Gemini API key,
@@ -1936,13 +1968,13 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
       .setHeader('Email Lookup')
       .addWidget(
         CardService.newTextParagraph().setText(
-          'Email lookup needs your own Gemini API key. Add it in the "Email Lookup (Optional)" section on the add-on home card — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
+          'Email lookup needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
         )
       )
       .addWidget(
         CardService.newTextButton()
-          .setText('Open Home Card')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleOpenHomepage'))
+          .setText('Open Email Lookup')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleOpenLookupCard'))
       ));
     return result;
   }

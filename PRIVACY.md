@@ -87,7 +87,7 @@ opening without an address.
 When an opt-out card opens, the add-on automatically searches the web
 for the company's published contact email. This feature is off unless
 you set it up yourself: it needs your own Gemini API key, which you
-enter on the add-on home card. Your key is stored in your own account
+enter from the add-on's ⋮ menu ("Email Lookup"). Your key is stored in your own account
 settings and is only sent to Google's Gemini API when the add-on
 searches for a contact email.
 

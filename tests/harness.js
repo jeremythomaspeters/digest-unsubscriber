@@ -333,5 +333,7 @@ module.exports = {
   buildOptOutEmailBody_,
   formatMailingAddress_,
   buildHomepageCard_,
+  buildLookupCard_,
   handleOpenRegistriesCard,
+  handleOpenLookupCard,
 };

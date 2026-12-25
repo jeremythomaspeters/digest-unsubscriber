@@ -35,6 +35,10 @@
         {
           "label": "Registries",
           "runFunction": "handleOpenRegistriesCard"
+        },
+        {
+          "label": "Email Lookup",
+          "runFunction": "handleOpenLookupCard"
         }
       ],
       "openLinkUrlPrefixes": [
