@@ -1,6 +1,6 @@
 # Email lookup design — Snail Mail Unsubscriber
 
-Status: **built Dec 19, 2026** (Code.gs `handleFindCompanyEmailClick` + `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
+Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (9 checks pass). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
 
 ## Goal
 
@@ -8,16 +8,15 @@ When a sender is not in the known-sender directory, the add-on today can only as
 the user to type the company email. This feature finds the company's *published*
 opt-out/contact email from the sender name and return address — and labels every
 address it finds "Found by search, not checked", never "verified". The add-on
-never fetches company pages, so the check is left to the user: the result card
-shows the source page address as plain text to copy and tells the user to check
-the address on the company's site before using it. A guessed email is never
-shown as if it had been checked.
+never fetches company pages, so the check is left to the user: the opt-out
+card shows the source page address as plain text to copy and tells the user
+to check the address on the company's site before using it. A guessed email
+is never shown as if it had been checked.
 
 ## How it works
 
-1. On a no-known-email card, next to "Enter Company Email", a new button:
-   **"Find contact email"**.
-2. Tapping it calls `handleFindCompanyEmailClick` with the sender name and the
+1. On a no-known-email opt-out card, the lookup runs when the card opens
+   — there is no button for it. It runs with the sender name and the
    return address (from OCR or the digest text).
 3. Server side, in order:
    a. **Search** — call the Gemini API with Google Search grounding:
@@ -31,15 +30,17 @@ shown as if it had been checked.
       the fetch check was removed Dec 24, 2026 (option B). An email Gemini
       returns with a source page is offered labeled "Found by search, not
       checked". An email with no source page is not offered at all.
-   c. **Present** — the card shows: "Found by search, not checked:
-      email@example.com", the source page address as plain text to copy, and
-      the opt-out page address the same way when the search found one.
-      Before the draft button it says: "Check this address on the company's
-      site first. The draft includes your name and home address." Two
-      buttons follow: "Use this email" (creates the opt-out draft, same as
-      the manual path) and "Not right" (falls back to manual entry).
-      Nothing is sent automatically, and nothing is filled in without the
-      user confirming.
+   c. **Present** — the results land on the opt-out card itself, below
+      the return address / opt-out form section: "Found by search, not
+      checked: email@example.com", the source page address as plain text
+      to copy, and the opt-out page address the same way when the search
+      found one. Before the draft button it says: "Check this address on
+      the company's site first. The draft includes your name and home
+      address." One button follows: "Use this email" (creates the opt-out
+      draft, same as the manual path). There is no "Not right" button —
+      the manual "Enter Company Email" section sits below the results for
+      a different address. Nothing is sent automatically, and nothing is
+      filled in without the user confirming.
    d. **Cache** — search results are stored in User Properties keyed by
       normalized sender name, so repeat mailpieces from the same sender do not
       re-query. A saved result is shown again with the same "Found by search,
@@ -49,7 +50,8 @@ shown as if it had been checked.
 4. If no email is published (common — many companies only offer a form or a
    phone), the search may return the official opt-out page URL instead. That
    address is shown as plain text to copy — never fetched, never a link or
-   button — and the card says no published email was found.
+   button — and the card says no published email was found. If no key is
+   set, the card says the lookup needs one, with a button to the home card.
 
 ## The no-fetch rule (the whole point)
 

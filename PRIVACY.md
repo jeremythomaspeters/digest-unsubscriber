@@ -82,12 +82,12 @@ so instead of silently opening without an address.
 
 ## Optional email lookup
 
-When a sender has no known email contact, you can tap "Find contact email"
-to search the web for the company's published contact email. This feature
+When a sender has no known email contact, the opt-out card automatically
+searches the web for the company's published contact email. This feature
 is off unless you set it up yourself: it needs your own Gemini API key,
 which you enter on the add-on home card. Your key is stored in your own
-account settings and is only sent to Google's Gemini API when you tap the
-button.
+account settings and is only sent to Google's Gemini API when the add-on
+searches for a contact email.
 
 Only the sender name and the return address are sent, and only in that
 moment. The search finds a candidate email, the page it is published

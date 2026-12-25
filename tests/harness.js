@@ -308,7 +308,6 @@ module.exports = {
   buildUnnamedSenderCard_,
   handleSetSenderNameAndContinue,
   handleOptOutClick,
-  handleFindCompanyEmailClick,
   buildOptOutEmailBody_,
   formatMailingAddress_,
   buildHomepageCard_,

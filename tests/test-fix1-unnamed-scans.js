@@ -57,10 +57,9 @@ const continued = h.handleSetSenderNameAndContinue({
 const nextCard = continued.navigation.updated;
 check('set-name handler updates to the opt-out card', !!nextCard);
 check('continued card is titled for the typed name', nextCard && nextCard.header.title === 'Opt Out: Acme Corp');
-const lookupBtn = findButton(nextCard, 'handleFindCompanyEmailClick');
-check('continued card has Find Contact Email', !!lookupBtn);
-check('lookup carries the typed name', lookupBtn && lookupBtn.onClickAction.parameters.senderName === 'Acme Corp');
-check('lookup carries the return address', lookupBtn && lookupBtn.onClickAction.parameters.returnAddress === 'P.O. Box 99, Largo, FL 33773');
+check('continued card has no Find Contact Email button', !findButton(nextCard, 'handleFindCompanyEmailClick'));
+check('continued card runs the lookup automatically',
+  allText(nextCard).indexOf('Email lookup needs your own Gemini API key') !== -1);
 const emptyName = h.handleSetSenderNameAndContinue({ formInput: { companyName: '   ' }, parameters: {} });
 check('empty company name is rejected with a notification', !!emptyName.notification);
 
@@ -105,11 +104,19 @@ const enrichedCard = h.buildSenderOptOutCard_({
 check('opt-out card notes the name came from the scan',
   allText(enrichedCard).indexOf('read from the envelope scan') !== -1);
 
-// 1f. The lookup refuses a placeholder sender name outright.
-const lookupGuard = h.handleFindCompanyEmailClick({
-  parameters: { senderName: 'Envelope Scan #2', returnAddress: '', messageId: 'msg-1' },
+// 1f. The lookup never runs for a placeholder sender name: the
+// opt-out card asks for the company name first, and no Gemini call
+// happens even with a key set.
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact', optOutPageUrl: '' };
+stubs.geminiCalls = 0;
+const placeholderCard = h.buildSenderOptOutCard_({
+  senderName: 'Envelope Scan #2', hasExplicitSender: 'false', returnAddress: '', isRealScan: 'true', messageId: 'msg-1',
 });
-check('lookup with a placeholder name asks for a company name first',
-  lookupGuard.navigation.pushed && allText(lookupGuard.navigation.pushed).indexOf('A company name is needed first') !== -1);
+check('placeholder opt-out card is the name-entry card',
+  placeholderCard.header.title === 'Opt Out: Unnamed Envelope Scan');
+check('placeholder opt-out card runs no lookup', stubs.geminiCalls === 0);
+stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
+stubs.geminiReply = null;
 
 finish('fix 1 (unnamed scans)');
