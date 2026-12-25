@@ -93,15 +93,15 @@ Only the sender name and the return address are sent, and only in that
 moment. The search finds a candidate email, the page it is published
 on, and an official opt-out page. The add-on never fetches those pages:
 every email it finds is shown labeled "Found by search, not checked",
-never as if it had been checked, and the source and opt-out page
-addresses are shown as plain text for you to copy and open yourself.
-Before the draft button, the add-on tells you to check the address on
-the company's site first — the draft includes your name and home
-address. When no email is published, only the opt-out page address is
-shown, also as plain text. A saved lookup is shown again with the same
-"Found by search, not checked" label. Nothing is sent automatically,
-and no opt-out draft is created until you tap to use the email that was
-found.
+never as if it had been checked, and the source and opt-out pages open
+as links. Before the draft button, the add-on tells you to check the
+address on the company's site first — the draft includes your name and
+home address. When no email is published, only the opt-out page link is
+shown. A page is only shown as a link when it is a well-formed address
+the search actually returned — otherwise it is left out entirely. A
+saved lookup is shown again with the same "Found by search, not
+checked" label. Nothing is sent automatically, and no opt-out draft is
+created until you tap to use the email that was found.
 
 ## What the add-on does not do
 

@@ -33,8 +33,11 @@ check('Capital One card shows the lookup result section',
 check('OptOutPrescreen section comes before the lookup results',
   headers.indexOf('No Known Email Contact — Use Return Address') !== -1 &&
   headers.indexOf('No Known Email Contact — Use Return Address') < headers.indexOf('Found by search, not checked'));
-check('lookup email and source are shown as plain text',
-  text.indexOf('privacy@capitalone.com') !== -1 && text.indexOf('https://www.capitalone.com/contact') !== -1);
+check('lookup email is shown as text',
+  text.indexOf('privacy@capitalone.com') !== -1);
+check('lookup source page is a button, not plain text',
+  !!allWidgets(card).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://www.capitalone.com/contact') &&
+  text.indexOf('https://www.capitalone.com/contact') === -1);
 check('lookup warns before the Use This Email button',
   text.indexOf("Check this address on the company's site first.") !== -1 &&
   text.indexOf("Check this address on the company's site first.") < text.indexOf('Use This Email'));
@@ -75,8 +78,10 @@ const pageOnlyCard = h.buildSenderOptOutCard_({
   returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
   isRealScan: 'true', messageId: 'm1',
 });
-check('page-only card shows the opt-out page as plain text',
-  allText(pageOnlyCard).indexOf('https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/') !== -1);
+check('page-only card links the opt-out page as a button',
+  !!allWidgets(pageOnlyCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/'));
+check('page-only card shows no page address as plain text',
+  allText(pageOnlyCard).indexOf('https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/') === -1);
 check('page-only card hides the manual email box',
   !allWidgets(pageOnlyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
@@ -111,8 +116,8 @@ const foundSamePageCard = h.buildSenderOptOutCard_({
 });
 check('found section points to the opt-out button above for the same page',
   allText(foundSamePageCard).indexOf('Opt-out page: use the official opt-out form button above') !== -1);
-check('found section does not print the same page address again',
-  allText(foundSamePageCard).indexOf('Opt-out page — copy the address') === -1);
+check('found section adds no second opt-out page button for the same page',
+  !allWidgets(foundSamePageCard).some((w) => w.text === 'Open Opt-Out Page'));
 
 // No key: the card says so and offers the home card, instead of
 // silently showing no lookup section.

@@ -50,17 +50,19 @@ const foundText = foundCard.sections.map((s) => s.header || '').join('\n') + '\n
 check('found section is headed "Found by search, not checked"',
   foundCard.sections.some((s) => s.header === 'Found by search, not checked'));
 check('found section names the email', foundText.indexOf('help@acme.com') !== -1);
-check('found section shows the source page address as plain text',
-  foundText.indexOf('https://acme.com/contact') !== -1);
-check('found section shows the opt-out page address as plain text',
-  foundText.indexOf('https://acme.com/opt-out') !== -1);
+check('found section links the source page as a button',
+  !!h.allWidgets(foundCard).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://acme.com/contact'));
+check('found section links the opt-out page as a button',
+  !!h.allWidgets(foundCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
+check('found section shows no page address as plain text',
+  foundText.indexOf('https://acme.com/contact') === -1 && foundText.indexOf('https://acme.com/opt-out') === -1);
 check('found section has no link markup', foundText.indexOf('<a href') === -1);
 check('found section warns before the draft button',
   foundText.indexOf(WARNING) !== -1 && foundText.indexOf(WARNING) < foundText.indexOf('Use This Email'));
 check('found section offers Use This Email, with no Go Back button',
   !!h.findButton(foundCard, 'handleCreateOptOutDraft') && foundText.indexOf('Not Right') === -1);
-check('opt-out card has no OpenLink widget at all',
-  h.allWidgets(foundCard).every((w) => !w.openLink));
+check('opt-out card opens the source and opt-out pages as links',
+  h.allWidgets(foundCard).filter((w) => w.openLink).length === 2);
 check('found section never says verified',
   foundText.toLowerCase().indexOf('verif') === -1);
 
@@ -107,10 +109,12 @@ check('page-only lookup makes no fetch to the page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
 const pageCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
 const pageText = h.allText(pageCard);
-check('page-only section shows the page address as plain text',
-  pageText.indexOf('https://acme.com/opt-out') !== -1);
-check('page-only section has no link markup and no OpenLink widget',
-  pageText.indexOf('<a href') === -1 && h.allWidgets(pageCard).every((w) => !w.openLink));
+check('page-only section links the opt-out page as a button',
+  !!h.allWidgets(pageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
+check('page-only section shows no page address as plain text',
+  pageText.indexOf('https://acme.com/opt-out') === -1);
+check('page-only section has no link markup',
+  pageText.indexOf('<a href') === -1);
 check('page-only section has no Open Official Opt-Out Form button',
   !h.allWidgets(pageCard).some((w) => (w.text || '').indexOf('Open Official Opt-Out Form') !== -1));
 
@@ -124,5 +128,36 @@ check('email with no source page is not offered', r.status === 'not_found');
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 r = h.lookupCompanyEmail_('Acme', '');
 check('no key returns no_key', r.status === 'no_key');
+
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+
+// A malformed page address is dropped, not shown as a button or as text.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact', optOutPageUrl: 'not-a-url' };
+stubs.geminiGroundingUrls = [];
+r = h.lookupCompanyEmail_('Acme', '');
+check('malformed opt-out page is dropped', r.status === 'found' && r.pageUrl === '');
+const badPageCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
+check('malformed opt-out page shows no button and no text',
+  !h.allWidgets(badPageCard).some((w) => w.text === 'Open Opt-Out Page') &&
+  h.allText(badPageCard).indexOf('not-a-url') === -1);
+
+// A page Google Search did not cite is dropped; one it did cite is kept.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact', optOutPageUrl: 'https://acme.com/opt-out' };
+stubs.geminiGroundingUrls = ['https://acme.com/contact'];
+r = h.lookupCompanyEmail_('Acme', '');
+check('uncited opt-out page is dropped', r.status === 'found' && r.pageUrl === '');
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiGroundingUrls = ['https://acme.com/contact', 'https://acme.com/opt-out'];
+r = h.lookupCompanyEmail_('Acme', '');
+check('cited opt-out page is kept', r.status === 'found' && r.pageUrl === 'https://acme.com/opt-out');
+stubs.geminiGroundingUrls = [];
+
+// An email whose source page is not a usable link is not offered.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'garbage', optOutPageUrl: '' };
+r = h.lookupCompanyEmail_('Acme', '');
+check('email with an unusable source page is not offered', r.status === 'not_found');
 
 finish('lookup is search-only (option B)');

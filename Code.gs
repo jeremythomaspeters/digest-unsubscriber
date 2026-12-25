@@ -1120,9 +1120,18 @@ function lookupCompanyEmail_(senderName, returnAddress) {
       // search, not checked. An old saved result was written when the
       // add-on still fetched the source page, so its saved status is
       // never treated as a verification — the card labels it the same
-      // way as a fresh search result.
-      cached.cached = true;
-      return cached;
+      // way as a fresh search result. A saved result also predates URL
+      // validation: an unusable saved source means the email is not
+      // offered (fall through to a fresh lookup), and an unusable saved
+      // page is dropped.
+      if (!usableLookupUrl_(cached.sourceUrl, [])) {
+        // Fall through to a fresh lookup below.
+      } else {
+        cached.sourceUrl = usableLookupUrl_(cached.sourceUrl, []);
+        cached.pageUrl = usableLookupUrl_(cached.pageUrl, []);
+        cached.cached = true;
+        return cached;
+      }
     }
   }
 
@@ -1149,6 +1158,36 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   }
 
   return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+}
+
+// Two URLs for the same page often differ only by a trailing slash,
+// the scheme, or www (the lookup returned
+// https://www.optoutprescreen.com while the directory holds
+// https://www.optoutprescreen.com/). Compare the address without those.
+function urlsMatch_(a, b) {
+  const norm = function (url) {
+    return String(url || '').toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/+$/, '');
+  };
+  const x = norm(a);
+  return x !== '' && x === norm(b);
+}
+
+// A lookup-found URL is only shown as a link when it is a well-formed
+// https address the search actually returned. A malformed address, or
+// one Google Search did not cite, is dropped — not shown as plain text
+// either. When the API returns no grounding data at all, the model's
+// answer is trusted as before. An http:// address is rewritten to
+// https:// (the platform rewrites it anyway).
+function usableLookupUrl_(url, groundedUrls) {
+  let u = String(url || '').trim();
+  if (/^http:\/\//i.test(u)) u = 'https://' + u.slice(7);
+  if (!/^https:\/\/[^\s\/]+(\/\S*)?$/.test(u)) return '';
+  const grounded = groundedUrls || [];
+  if (grounded.length > 0 && !grounded.some(function (g) { return urlsMatch_(g, u); })) return '';
+  return u;
 }
 
 /**
@@ -1203,7 +1242,7 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   const parsed = parseLookupJson_(text);
   let email = (parsed && parsed.email) || '';
   let sourceUrl = (parsed && parsed.sourceUrl) || '';
-  const pageUrl = (parsed && parsed.optOutPageUrl) || '';
+  let pageUrl = (parsed && parsed.optOutPageUrl) || '';
 
   if (!email) {
     const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
@@ -1212,6 +1251,10 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   if (email && !sourceUrl && groundedUrls.length > 0) {
     sourceUrl = groundedUrls[0];
   }
+  // Only a link that can actually open is kept: a malformed address, or
+  // one the search did not cite, is dropped rather than shown.
+  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
+  pageUrl = usableLookupUrl_(pageUrl, groundedUrls);
   return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl };
 }
 
@@ -1781,21 +1824,6 @@ function buildUnnamedSenderCard_(params) {
   return card.build();
 }
 
-// Two URLs for the same page often differ only by a trailing slash,
-// the scheme, or www (the lookup returned
-// https://www.optoutprescreen.com while the directory holds
-// https://www.optoutprescreen.com/). Compare the address without those.
-function urlsMatch_(a, b) {
-  const norm = function (url) {
-    return String(url || '').toLowerCase()
-      .replace(/^https?:\/\//, '')
-      .replace(/^www\./, '')
-      .replace(/\/+$/, '');
-  };
-  const x = norm(a);
-  return x !== '' && x === norm(b);
-}
-
 /**
  * Runs the email lookup for a sender with no known email contact and
  * adds the result as a section on the opt-out card, below the return
@@ -1854,9 +1882,9 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
         )
       )
       .addWidget(
-        CardService.newTextParagraph().setText(
-          'Source page — copy the address and open it in your browser: ' + escapeHtml_(result.sourceUrl)
-        )
+        CardService.newTextButton()
+          .setText('Open Source Page')
+          .setOpenLink(CardService.newOpenLink().setUrl(result.sourceUrl))
       );
     if (result.pageUrl) {
       if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
@@ -1867,9 +1895,9 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
         );
       } else {
         section.addWidget(
-          CardService.newTextParagraph().setText(
-            'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
-          )
+          CardService.newTextButton()
+            .setText('Open Opt-Out Page')
+            .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
         );
       }
     }
@@ -1918,13 +1946,13 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
         .setHeader('No published email — opt-out page found')
         .addWidget(
           CardService.newTextParagraph().setText(
-            'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
+            'No contact email is published for this company, but an official opt-out page was found.'
           )
         )
         .addWidget(
-          CardService.newTextParagraph().setText(
-            'Opt-out page: ' + escapeHtml_(result.pageUrl)
-          )
+          CardService.newTextButton()
+            .setText('Open Opt-Out Page')
+            .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
         ));
     }
     return result;

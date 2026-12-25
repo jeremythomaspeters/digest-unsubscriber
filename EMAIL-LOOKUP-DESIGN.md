@@ -1,6 +1,6 @@
 # Email lookup design — Snail Mail Unsubscriber
 
-Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (11 checks pass). **Changed Dec 24, 2026: the manual "Enter Company Email" box is hidden when no published email is found** (nothing published, or only an opt-out page) — there is nothing to draft to, and the box would only invite a guessed address; and the lookup prompt now asks for a physical-mail opt-out page, not an email unsubscribe page (Capital One's lookup page was email-only — its mail opt-out is OptOutPrescreen, already the directory webUrl). Test file now 20 checks pass. **Changed Dec 24, 2026: when the lookup's opt-out page is the same page the card already opens with a button above, the lookup section points to that button instead of printing the address twice** (`urlsMatch_` ignores scheme, www, and trailing slash — the lookup returned https://www.optoutprescreen.com, the directory holds https://www.optoutprescreen.com/). Test file now 24 checks pass. Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
+Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (11 checks pass). **Changed Dec 24, 2026: the manual "Enter Company Email" box is hidden when no published email is found** (nothing published, or only an opt-out page) — there is nothing to draft to, and the box would only invite a guessed address; and the lookup prompt now asks for a physical-mail opt-out page, not an email unsubscribe page (Capital One's lookup page was email-only — its mail opt-out is OptOutPrescreen, already the directory webUrl). Test file now 20 checks pass. **Changed Dec 24, 2026: when the lookup's opt-out page is the same page the card already opens with a button above, the lookup section points to that button instead of printing the address twice** (`urlsMatch_` ignores scheme, www, and trailing slash — the lookup returned https://www.optoutprescreen.com, the directory holds https://www.optoutprescreen.com/). Test file now 24 checks pass. **Changed Dec 24, 2026: the lookup's pages are links, not plain text to copy** — the source page is an "Open Source Page" button and the opt-out page an "Open Opt-Out Page" button, and `openLinkUrlPrefixes` carries the match-all wildcard `"*"` alongside the directory's known pages so any company's page opens (Google's docs allow the wildcard when the functionality requires it, and warn it can prolong the add-on review). A page is only shown as a link when it is a well-formed https address the search actually cited (`usableLookupUrl_`); otherwise it is left out entirely — not as a button, not as plain text. Test files: test-lookup-search-only.js 34 checks, test-optout-lookup-inline.js 26 checks pass. Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
 
 ## Goal
 
@@ -9,9 +9,10 @@ the user to type the company email. This feature finds the company's *published*
 opt-out/contact email from the sender name and return address — and labels every
 address it finds "Found by search, not checked", never "verified". The add-on
 never fetches company pages, so the check is left to the user: the opt-out
-card shows the source page address as plain text to copy and tells the user
-to check the address on the company's site before using it. A guessed email
-is never shown as if it had been checked.
+card links the source page and tells the user to check the address on the
+company's site before using it. A guessed email is never shown as if it
+had been checked, and a page is only linked when it is a well-formed
+address the search actually cited — otherwise it is left out entirely.
 
 ## How it works
 
@@ -34,18 +35,18 @@ is never shown as if it had been checked.
       checked". An email with no source page is not offered at all.
    c. **Present** — the results land on the opt-out card itself, below
       the return address / opt-out form section: "Found by search, not
-      checked: email@example.com", the source page address as plain text
-      to copy, and the opt-out page address the same way when the search
-      found one — unless that page is the same one the card already opens
-      with a button above (the directory's opt-out form), in which case
-      the section just points to that button instead of printing the
-      address twice. Before the draft button it says: "Check this address
-      on the company's site first. The draft includes your name and home
-      address." One button follows: "Use this email" (creates the opt-out
-      draft, same as the manual path). There is no "Not right" button —
-      the manual "Enter Company Email" section sits below the results for
-      a different address. Nothing is sent automatically, and nothing is
-      filled in without the user confirming.
+      checked: email@example.com", the source page as an "Open Source
+      Page" button, and the opt-out page as an "Open Opt-Out Page" button
+      when the search found one — unless that page is the same one the
+      card already opens with a button above (the directory's opt-out
+      form), in which case the section just points to that button instead
+      of adding a second one. Before the draft button it says: "Check this
+      address on the company's site first. The draft includes your name
+      and home address." One button follows: "Use this email" (creates
+      the opt-out draft, same as the manual path). There is no "Not
+      right" button — the manual "Enter Company Email" section sits below
+      the results for a different address. Nothing is sent automatically,
+      and nothing is filled in without the user confirming.
    d. **Cache** — search results are stored in User Properties keyed by
       normalized sender name, so repeat mailpieces from the same sender do not
       re-query. A saved result is shown again with the same "Found by search,
@@ -54,8 +55,8 @@ is never shown as if it had been checked.
       30 days, and the user can correct a cached entry by using manual entry.
 4. If no email is published (common — many companies only offer a form or a
    phone), the search may return the official opt-out page URL instead. That
-   address is shown as plain text to copy — never fetched, never a link or
-   button — and the card says no published email was found. The manual
+   page is shown as an "Open Opt-Out Page" button — never fetched — and the
+   card says no published email was found. The manual
    "Enter Company Email" box is hidden in both cases — there is nothing to
    draft to, and the box would only invite a guessed address. One exception:
    when the page is the same one the card already opens with a button above
@@ -68,10 +69,14 @@ is never shown as if it had been checked.
 
 ## The no-fetch rule (the whole point)
 
-The LLM is used to *find* a candidate, never to *vouch* for it. Nothing in
-the add-on checks the candidate: the guard against a hallucinated address
+The LLM is used to *find* a candidate, never to *vouch* for it. The add-on
+never fetches a company page, so the guard against a hallucinated address
 is the label and the warning — the user checks the address on the company's
 own site before the draft is created. Nothing is ever shown as "verified".
+One thing the add-on does check, without fetching: a page is only shown as
+a link when it is a well-formed https address Google Search actually cited
+(`usableLookupUrl_` — a malformed address, or one the search did not
+return, is left out entirely, not shown as plain text either).
 
 ## API key — Jeremy's test key is NOT used
 
