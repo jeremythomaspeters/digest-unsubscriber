@@ -7,7 +7,7 @@
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy). Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company's site, so check it yourself before using it.
+> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy). Every address it finds is labeled "Found by search, not checked" — the add-on never opens the company's site to verify it, so check it yourself before using it.
 
 ## Privacy & Terms
 

@@ -11,7 +11,7 @@ const { check, finish, allWidgets, allText, stubs } = h;
 let home = h.buildHomepageCard_();
 check('home card builds', !!home);
 check('home card has no Email Lookup section',
-  !home.sections.some((s) => s.header === 'Email Lookup (Optional)'));
+  !home.sections.some((s) => s.header === 'Email Lookup'));
 check('home card has no Registries section',
   !home.sections.some((s) => s.header.indexOf('Registries') === 0));
 
@@ -20,8 +20,13 @@ check('home card has no Registries section',
 const lookupResp = h.handleOpenLookupCard({});
 const lookupCard = lookupResp.navigation.pushed;
 check('lookup menu opens a card', !!lookupCard);
-let lookup = lookupCard.sections.find((s) => s.header === 'Email Lookup (Optional)');
+let lookup = lookupCard.sections.find((s) => s.header === 'Email Lookup');
 check('lookup card has Email Lookup section', !!lookup);
+check('the word Optional is gone from the lookup card',
+  (lookupCard.header.title || '').indexOf('Optional') === -1 &&
+  (lookupCard.header.subtitle || '').indexOf('Optional') === -1 &&
+  allText(lookupCard).indexOf('Optional') === -1 &&
+  !lookupCard.sections.some((s) => (s.header || '').indexOf('Optional') !== -1));
 check('lookup card text names the key and the free grounded searches',
   lookup.widgets.some((w) => w.kind === 'textParagraph' &&
     w.text.indexOf('Gemini API key') !== -1 &&
@@ -31,7 +36,7 @@ check('no key: input box present',
 check('no key: Save button present',
   lookup.widgets.some((w) => w.kind === 'textButton' && w.text === 'Save Gemini API Key'));
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
-lookup = h.buildLookupCard_().sections.find((s) => s.header === 'Email Lookup (Optional)');
+lookup = h.buildLookupCard_().sections.find((s) => s.header === 'Email Lookup');
 check('key saved: input box hidden',
   !lookup.widgets.some((w) => w.kind === 'textInput'));
 check('key saved: Save button hidden',

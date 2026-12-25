@@ -1470,18 +1470,18 @@ function buildLookupCard_() {
     .setHeader(
       CardService.newCardHeader()
         .setTitle('Email Lookup')
-        .setSubtitle('Optional — your own Gemini API key')
+        .setSubtitle('Your own Gemini API key')
     );
 
   // Optional email lookup settings (BYOK): the user's own Gemini API key,
   // stored in their own User Properties. Never pre-filled; only a status line.
   const lookupKeySet = !!getLookupApiKey_();
   const lookupSection = CardService.newCardSection()
-    .setHeader('Email Lookup (Optional)')
+    .setHeader('Email Lookup')
     .addWidget(
       CardService.newTextParagraph().setText(
         'The email lookup searches the web for a company\'s published contact email when an opt-out card opens. ' +
-        'Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. ' +
+        'Every address it finds is labeled "Found by search, not checked" — the add-on never opens the company\'s site to verify it, so check it yourself before using it. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
