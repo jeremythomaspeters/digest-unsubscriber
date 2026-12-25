@@ -1167,8 +1167,9 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
     (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') +
     '. Reply with JSON only: {"email": "the email address or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
-    '"optOutPageUrl": "the URL of the official opt-out or contact page if no email is published, or null"}. ' +
-    'If no email is published anywhere, set email to null and say so — never invent an address.';
+    '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
+    'If no email is published anywhere, set email to null and say so — never invent an address. ' +
+    'The opt-out page is for physical mail only, not unsubscribing from emails.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -1815,7 +1816,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           .setText('Open Home Card')
           .setOnClickAction(CardService.newAction().setFunctionName('handleOpenHomepage'))
       ));
-    return;
+    return result;
   }
 
   if (result.status === 'found') {
@@ -1867,7 +1868,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           )
       );
     cardBuilder.addSection(section);
-    return;
+    return result;
   }
 
   if (result.status === 'page_only') {
@@ -1883,16 +1884,16 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           'Opt-out page: ' + escapeHtml_(result.pageUrl)
         )
       ));
-    return;
+    return result;
   }
 
   if (result.status === 'not_found') {
     cardBuilder.addSection(CardService.newCardSection().addWidget(
       CardService.newTextParagraph().setText(
-        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope, or enter an email yourself below.'
+        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope.'
       )
     ));
-    return;
+    return result;
   }
 
   // 'error'
@@ -1902,6 +1903,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
       ' If this mentions permissions, the project may need re-authorizing with the new scope. You can still enter an email yourself below.'
     )
   ));
+  return result;
 }
 
 /**
@@ -2060,7 +2062,7 @@ function buildSenderOptOutCard_(params) {
     // No known email contact: the lookup runs when the card opens and
     // its results land below the return address / opt-out form section —
     // there is no "Find Contact Email" button anymore.
-    addLookupResultSection_(card, senderName, displayReturnAddress, profile);
+    const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile);
 
     const customEmailSection = CardService.newCardSection()
       .setHeader('Enter Company Email')
@@ -2087,11 +2089,16 @@ function buildSenderOptOutCard_(params) {
       )
       .addWidget(
         CardService.newTextParagraph().setText(
-          'If the lookup above found nothing, or the address it found is wrong, enter the company\'s privacy or opt-out email yourself.'
+          'If the address above is wrong or missing, enter the company\'s privacy or opt-out email yourself.'
         )
       );
 
-    card.addSection(customEmailSection);
+    // No published email found (nothing published, or only an opt-out
+    // page): there is nothing to draft to, so the manual-entry box is
+    // hidden — it would only invite a guessed address.
+    if (lookupResult.status !== 'not_found' && lookupResult.status !== 'page_only') {
+      card.addSection(customEmailSection);
+    }
   }
 
   card.addSection(
