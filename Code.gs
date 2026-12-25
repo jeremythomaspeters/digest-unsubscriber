@@ -1408,13 +1408,15 @@ function buildHomepageCard_() {
  * @return {CardService.Card}
  */
 // USPS's own digest promos are not mail: the Postal Inspection Service
-// holiday-safety ad, for example, is USPS advertising itself inside the
-// digest. There is no sender to opt out from — the only way to stop
-// these is to unsubscribe from Informed Delivery. Only USPS's own names
-// match here; real mail from a named sender keeps its Opt out button.
+// holiday-safety ad and the Postal Store ad, for example, are USPS
+// advertising itself inside the digest. There is no sender to opt out
+// from — the only way to stop these is to unsubscribe from Informed
+// Delivery. Only USPS's own names match here; real mail from a named
+// sender keeps its Opt out button.
 function isUspsHouseSender_(name) {
   const n = String(name || '').trim().toLowerCase().replace(/\./g, '');
   return n === 'usps' ||
+    n === 'usps postal store' ||
     n === 'informed delivery' ||
     n === 'us postal service' ||
     n === 'us postal inspection service' ||
