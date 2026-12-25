@@ -10,12 +10,16 @@
 //
 // The email lookup no longer fetches company pages (option B, Dec 24):
 // it is search-only. Its result pages are shown as links, and a lookup
-// can return any company's page, so openLinkUrlPrefixes carries the
-// match-all wildcard "*" alongside the directory's known pages — Google's
-// docs allow it when the functionality requires it, and warn it can
-// prolong the add-on review. The urlFetchWhitelist still covers only the
-// two fixed endpoints the add-on fetches: the Drive export endpoint
-// (OCR read) and the Gemini API (lookup).
+// can return any company's page, so openLinkUrlPrefixes is just the
+// match-all wildcard "*" — no hardcoded list (Jeremy prefers the
+// wildcard over the hardcoded list, Dec 24). Google's docs allow it when
+// the functionality requires it, and warn it can prolong the add-on
+// review. The urlFetchWhitelist still covers only the two fixed
+// endpoints the add-on fetches: the Drive export endpoint (OCR read)
+// and the Gemini API (lookup). The coverage checks below still assert
+// every directory and registry URL opens — via the wildcard — so
+// removing it would fail loudly here instead of silently breaking a
+// button.
 //
 // Run with: node tests/test-allowlist-coverage.js
 const fs = require('fs');
@@ -86,5 +90,8 @@ check('every openLinkUrlPrefixes entry is a valid https:// prefix with a non-emp
 
 check('openLinkUrlPrefixes includes the match-all wildcard for lookup-found pages',
   linkList.indexOf('*') !== -1);
+
+check('openLinkUrlPrefixes is only the wildcard, no hardcoded list',
+  linkList.length === 1 && linkList[0] === '*');
 
 finish('manifest allowlist coverage');
