@@ -97,9 +97,17 @@ check('cached legacy result is shown as not checked, never verified',
 
 // Expired cache entries are ignored and a fresh lookup runs.
 const old = JSON.parse(stubs.userProps.getProperty('DU_LOOKUP_acme'));
-old.savedAt = Date.now() - 31 * 24 * 60 * 60 * 1000;
+old.savedAt = Date.now() - 8 * 24 * 60 * 60 * 1000;
 stubs.userProps.setProperty('DU_LOOKUP_acme', JSON.stringify(old));
-check('31-day-old cache entry is treated as expired', h.getLookupCache_('acme') === null);
+check('8-day-old cache entry is treated as expired', h.getLookupCache_('acme') === null);
+// A recent entry is still used — the cache only refreshes itself
+// automatically once a week, so repeat mailpieces do not re-query.
+const recent = JSON.parse(stubs.userProps.getProperty('DU_LOOKUP_acme'));
+recent.savedAt = Date.now() - 6 * 24 * 60 * 60 * 1000;
+stubs.userProps.setProperty('DU_LOOKUP_acme', JSON.stringify(recent));
+check('6-day-old cache entry is still used', h.getLookupCache_('acme') !== null);
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.userProps.setProperty('DU_LOOKUP_acme', JSON.stringify(old));
 stubs.geminiReply = {
   email: 'help@acme.com',
   sourceUrl: 'https://acme.com/contact',
