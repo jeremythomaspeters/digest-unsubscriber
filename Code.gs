@@ -106,6 +106,71 @@ function handleOpenLookupCard(e) {
 }
 
 /**
+ * Builds the Mailing Address card, opened from the add-on's ⋮ menu.
+ * This is just the saved name and address — the section that used to
+ * sit at the bottom of the digest card.
+ *
+ * @return {CardService.Card}
+ */
+function buildMailingAddressCard_() {
+  const profile = getUserProfile_();
+
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Mailing Address')
+        .setSubtitle('Saved once in your Google account')
+    );
+
+  const section = CardService.newCardSection();
+
+  if (profile.name && profile.address) {
+    // Show the saved address in the same three-line form as the opt-out
+    // email (name / street + apartment / city, state ZIP) instead of the
+    // raw stored text, so the city always lands on the third line no
+    // matter how the address was saved.
+    section.addWidget(
+      CardService.newDecoratedText()
+        .setTopLabel('Saved Mailing Info (stored locally in your Google account)')
+        .setText(escapeHtml_(formatMailingAddress_(profile.name, profile.address)))
+        .setWrapText(true)
+    );
+  } else {
+    section.addWidget(
+      CardService.newTextParagraph().setText(
+        'No mailing info saved yet. You will be asked once when you click Opt out.'
+      )
+    );
+  }
+
+  section.addWidget(
+    CardService.newTextButton()
+      .setText(profile.name ? 'Edit Name & Address' : 'Set Name & Address')
+      .setOnClickAction(
+        CardService.newAction()
+          .setFunctionName('handleOpenEditProfile')
+      )
+  );
+
+  card.addSection(section);
+  return card.build();
+}
+
+/**
+ * Universal action from the add-on's ⋮ menu: opens the Mailing Address card.
+ * The saved name and address live here now instead of at the bottom of
+ * the digest card.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleOpenMailingAddressCard(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(buildMailingAddressCard_()))
+    .build();
+}
+
+/**
  * Gmail contextual trigger fired when a message is opened.
  * Activates digest parsing only for USPS Informed Delivery daily digest emails.
  *
@@ -1541,17 +1606,6 @@ function isUspsHouseSender_(name) {
 
 function buildDigestCard_(digestData, messageMeta) {
   const counts = digestData.counts || { mailpieces: 0, packages: 0 };
-  const subtitle =
-    counts.mailpieces + ' mailpiece' + (counts.mailpieces === 1 ? '' : 's') +
-    ' • ' +
-    counts.packages + ' package' + (counts.packages === 1 ? '' : 's');
-
-  const card = CardService.newCardBuilder()
-    .setHeader(
-      CardService.newCardHeader()
-        .setTitle('Digest Unsubscriber')
-        .setSubtitle(subtitle)
-    );
 
   // Enrich unnamed scans with confirmed OCR results from an earlier tap
   // in this session: a distinctive-alias sender match gives the piece a
@@ -1585,11 +1639,28 @@ function buildDigestCard_(digestData, messageMeta) {
   // ride-along ad art, not a piece of mail, and neither is a promo from
   // USPS itself (e.g. the Postal Inspection Service holiday-safety ad,
   // the Postal Store ad). They used to render with a note instead of an
-  // Opt out button; now they are dropped from the list entirely, so the
-  // header count below is the visible-mailpiece count.
+  // Opt out button; now they are dropped from the list entirely, so both
+  // the subtitle count and the header count below are the
+  // visible-mailpiece count — not USPS's count from the digest HTML,
+  // which counts the ad as a mailpiece.
   const visibleMailpieces = digestData.mailpieces.filter(function (piece) {
     return piece.senderName !== 'Advertiser Campaign' && !isUspsHouseSender_(piece.senderName);
   });
+
+  // The subtitle count is the visible count, for the same reason: USPS's
+  // total-mailpieces number counts an ad as a mailpiece, so it would say
+  // "2 mailpieces" above a list of one.
+  const subtitle =
+    visibleMailpieces.length + ' mailpiece' + (visibleMailpieces.length === 1 ? '' : 's') +
+    ' • ' +
+    counts.packages + ' package' + (counts.packages === 1 ? '' : 's');
+
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle('Digest Unsubscriber')
+        .setSubtitle(subtitle)
+    );
 
   // Mailpieces section
   const mailSection = CardService.newCardSection()
@@ -1706,41 +1777,6 @@ function buildDigestCard_(digestData, messageMeta) {
     card.addSection(pkgSection);
   }
 
-  // Profile footer section
-  const profile = getUserProfile_();
-  const settingsSection = CardService.newCardSection()
-    .setHeader('Your Saved Info & Tools');
-
-  if (profile.name && profile.address) {
-    // Show the saved address in the same three-line form as the opt-out
-    // email (name / street + apartment / city, state ZIP) instead of the
-    // raw stored text, so the city always lands on the third line no
-    // matter how the address was saved.
-    settingsSection.addWidget(
-      CardService.newDecoratedText()
-        .setTopLabel('Saved Mailing Info (stored locally in your Google account)')
-        .setText(escapeHtml_(formatMailingAddress_(profile.name, profile.address)))
-        .setWrapText(true)
-    );
-  } else {
-    settingsSection.addWidget(
-      CardService.newTextParagraph().setText(
-        'No mailing info saved yet. You will be asked once when you click Opt out.'
-      )
-    );
-  }
-
-  settingsSection.addWidget(
-    CardService.newTextButton()
-      .setText(profile.name ? 'Edit Name & Address' : 'Set Name & Address')
-      .setOnClickAction(
-        CardService.newAction()
-          .setFunctionName('handleOpenEditProfile')
-          .setParameters({ messageId: String(messageMeta.messageId || '') })
-      )
-  );
-
-  card.addSection(settingsSection);
   return card.build();
 }
 

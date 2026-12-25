@@ -39,6 +39,10 @@
         {
           "label": "Email Lookup",
           "runFunction": "handleOpenLookupCard"
+        },
+        {
+          "label": "Mailing Address",
+          "runFunction": "handleOpenMailingAddressCard"
         }
       ],
       "openLinkUrlPrefixes": [
