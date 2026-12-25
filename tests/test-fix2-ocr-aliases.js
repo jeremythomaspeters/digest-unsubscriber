@@ -68,4 +68,20 @@ check('digest name "Giant Food" still matches Giant (longer alias)',
 check('digest name "Charter Communications" still matches Spectrum',
   digestName('Charter Communications') && digestName('Charter Communications').displayName.indexOf('Spectrum') === 0);
 
+// UnitedHealthcare was missing from the directory entirely, so an
+// envelope with "United Healthcare" printed on it fell through to the
+// "Company name needed first" card. The name is distinctive, so it
+// matches on OCR text as well as on the digest name.
+check('OCR "United Healthcare" matches UnitedHealthcare',
+  ocr('United Healthcare') && ocr('United Healthcare').displayName === 'UnitedHealthcare');
+check('OCR envelope text matches UnitedHealthcare',
+  ocr('United Healthcare\nPO Box 1459\nMinneapolis, MN 55440-1459\nLearn more at uhcfeds.com/vision') &&
+  ocr('United Healthcare\nPO Box 1459\nMinneapolis, MN 55440-1459\nLearn more at uhcfeds.com/vision').displayName === 'UnitedHealthcare');
+check('OCR "UnitedHealthcare" (one word) matches UnitedHealthcare',
+  ocr('UnitedHealthcare') && ocr('UnitedHealthcare').displayName === 'UnitedHealthcare');
+check('digest name "UnitedHealthcare" matches UnitedHealthcare',
+  digestName('UnitedHealthcare') && digestName('UnitedHealthcare').displayName === 'UnitedHealthcare');
+check('digest name "UHC" matches UnitedHealthcare',
+  digestName('UHC') && digestName('UHC').displayName === 'UnitedHealthcare');
+
 finish('fix 2 (OCR aliases)');
