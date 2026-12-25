@@ -59,6 +59,13 @@ check('registries menu carries the How mail opt-outs work text',
     w.text.indexOf('How mail opt-outs work:') !== -1 &&
     w.text.indexOf('no federal do-not-mail registry') !== -1));
 
+// The timing note moved off the opt-out card and into the Registries
+// menu card, right under the banner.
+check('registries menu carries the timing note',
+  regSec.widgets.some((w) => w.kind === 'textParagraph' &&
+    w.text.indexOf('Timing note:') !== -1 &&
+    w.text.indexOf('pre-printed mail runs') !== -1));
+
 // The sample digest still parses the same way.
 const digest = h.testParseDigestHtml();
 check('sample digest still parses to 4 mailpieces', digest.mailpieces.length === 4);

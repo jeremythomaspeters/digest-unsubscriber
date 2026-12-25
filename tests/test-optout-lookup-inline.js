@@ -26,6 +26,9 @@ const text = allText(card);
 
 check('opt-out card has no Find Contact Email button',
   !findButton(card, 'handleFindCompanyEmailClick'));
+// The timing note moved to the Registries menu card.
+check('opt-out card no longer carries the timing note',
+  text.indexOf('Timing note:') === -1);
 check('Capital One card has no hardcoded opt-out form button',
   !allWidgets(card).find((w) => w.text === 'Open Official Opt-Out Form'));
 check('Capital One card shows the lookup result section',

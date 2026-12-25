@@ -1761,6 +1761,15 @@ function addRegistriesSection_(cardBuilder) {
     )
   );
 
+  // The timing note used to sit at the bottom of every opt-out card;
+  // it lives here now, with the rest of how opt-outs work.
+  regSection.addWidget(
+    CardService.newTextParagraph().setText(
+      '<i>Timing note: Direct requests and registry removals typically take several weeks (catalogs up to 90 days) due to pre-printed mail runs. ' +
+      'If you are an active customer of this company, you must opt out with them directly.</i>'
+    )
+  );
+
   for (let i = 0; i < REGISTRIES.length; i++) {
     const reg = REGISTRIES[i];
     regSection.addWidget(
@@ -2149,15 +2158,6 @@ function buildSenderOptOutCard_(params) {
   // the search found and labeled "Found by search, not checked". A
   // typed-in address would be a guess, and the lookup — with its
   // second pass — is the way an address gets onto the card.
-
-  card.addSection(
-    CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(
-        '<i>Timing note: Direct requests and registry removals typically take several weeks (catalogs up to 90 days) due to pre-printed mail runs. ' +
-        'If you are an active customer of this company, you must opt out with them directly.</i>'
-      )
-    )
-  );
 
   return card.build();
 }
