@@ -80,6 +80,40 @@ check('page-only card shows the opt-out page as plain text',
 check('page-only card hides the manual email box',
   !allWidgets(pageOnlyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
+// The lookup page is the same page the card already opens with a button
+// above (OptOutPrescreen, the directory webUrl — the lookup returned it
+// without the trailing slash): the section points to the button instead
+// of printing the same address twice.
+stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://www.optoutprescreen.com' };
+const samePageCard = h.buildSenderOptOutCard_({
+  senderName: 'Capital One', hasExplicitSender: 'true',
+  returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
+  isRealScan: 'true', messageId: 'm1',
+});
+check('same-page card points to the opt-out button above',
+  allText(samePageCard).indexOf('Use the official opt-out form button above') !== -1);
+check('same-page card does not repeat the address as text',
+  allText(samePageCard).indexOf('https://www.optoutprescreen.com') === -1);
+
+// Same dedup in the found section: the opt-out page line points to the
+// button above instead of printing the address again.
+stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.geminiReply = {
+  email: 'privacy@capitalone.com',
+  sourceUrl: 'https://www.capitalone.com/contact',
+  optOutPageUrl: 'https://www.optoutprescreen.com/',
+};
+const foundSamePageCard = h.buildSenderOptOutCard_({
+  senderName: 'Capital One', hasExplicitSender: 'true',
+  returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
+  isRealScan: 'true', messageId: 'm1',
+});
+check('found section points to the opt-out button above for the same page',
+  allText(foundSamePageCard).indexOf('Opt-out page: use the official opt-out form button above') !== -1);
+check('found section does not print the same page address again',
+  allText(foundSamePageCard).indexOf('Opt-out page — copy the address') === -1);
+
 // No key: the card says so and offers the home card, instead of
 // silently showing no lookup section.
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
