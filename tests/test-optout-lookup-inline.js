@@ -46,8 +46,8 @@ check('lookup warns before the Use This Email button',
   text.indexOf("Check this address on the company's site first.") !== -1 &&
   text.indexOf("Check this address on the company's site first.") < text.indexOf('Use This Email'));
 check('lookup offers Use This Email', !!findButton(card, 'handleCreateOptOutDraft'));
-check('found card still shows the manual email box',
-  !!allWidgets(card).find((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
+check('found card never shows the manual email box',
+  !allWidgets(card).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
 // The lookup asks for a physical-mail opt-out page, not an email
 // unsubscribe page (Capital One's lookup page was email-only).
@@ -58,8 +58,10 @@ check('lookup prompt asks for a physical-mail opt-out page',
 check('lookup prompt excludes email unsubscribes',
   promptText.indexOf('not unsubscribing from emails') !== -1);
 
-// No published email found: the manual email box is hidden — there is
-// nothing to draft to, and the box would only invite a guessed address.
+// No published email found: the card says so. The manual email box is
+// never shown for any company — a typed-in address would be a guess, and
+// the lookup (with its second pass) is the way an address gets onto the
+// card.
 stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: '' };
 const notFoundCard = h.buildSenderOptOutCard_({
@@ -134,8 +136,8 @@ const noKeyCard = h.buildSenderOptOutCard_({
 check('no-key card says the lookup needs a Gemini key',
   allText(noKeyCard).indexOf('Email lookup needs your own Gemini API key') !== -1);
 check('no-key card offers the home card', !!findButton(noKeyCard, 'handleOpenHomepage'));
-check('no-key card still shows the manual email box',
-  !!allWidgets(noKeyCard).find((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
+check('no-key card never shows the manual email box',
+  !allWidgets(noKeyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
 // No hardcoded email contacts any more: every sender runs the lookup,
 // including ones the old directory used to know (AARP).

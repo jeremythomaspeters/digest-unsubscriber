@@ -49,6 +49,8 @@ const promptSent = JSON.parse(stubs.urlFetchOptions[0].payload).contents[0].part
 check('lookup prompt accepts a general contact email when no opt-out email is published',
   promptSent.indexOf('best published general contact email') !== -1 &&
   promptSent.indexOf('broker/employer') !== -1);
+check('lookup prompt tells Gemini to check broker/employer contact sheets, including PDFs',
+  promptSent.indexOf('contact sheet') !== -1 && promptSent.indexOf('PDF') !== -1);
 check('fresh lookup makes no fetch to the source or opt-out page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
 check('fresh found result is cached', h.getLookupCache_('acme') !== null &&
@@ -198,6 +200,9 @@ check('second-pass prompt asks for the general contact email, not an opt-out',
     p.indexOf("contact page, terms page, and about page") !== -1) &&
   secondPassPrompts.filter((p) => p.indexOf('Find the general contact email') !== -1)
     .every((p) => p.indexOf('stopping its physical mail') === -1));
+check('second-pass prompt also tells Gemini to check broker/employer contact sheets',
+  secondPassPrompts.filter((p) => p.indexOf('Find the general contact email') !== -1)
+    .every((p) => p.indexOf('contact sheet') !== -1 && p.indexOf('PDF') !== -1));
 check('second pass uses Search grounding',
   JSON.parse(stubs.urlFetchOptions[stubs.urlFetchOptions.length - 1].payload).tools !== undefined);
 const wvplCard = h.buildSenderOptOutCard_({ senderName: 'Wissahickon Valley Public Library', hasExplicitSender: 'true', returnAddress: '650 Skippack Pike, Blue Bell, PA 19422', isRealScan: 'false', messageId: 'm1' });
