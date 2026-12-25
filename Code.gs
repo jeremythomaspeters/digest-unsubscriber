@@ -11,7 +11,7 @@
  * grounding, using your own API key. It never fetches company pages, so
  * every looked-up email is labeled "Found by search, not checked" — never
  * "verified" — and the source and opt-out page addresses are shown as
- * plain text to copy, not links (see lookupCompanyEmail_).
+ * buttons (see lookupCompanyEmail_).
  */
 
 const PROP_KEYS = {
@@ -1187,8 +1187,12 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
  * opt-out pages — and can miss a plain published address like
  * questions@wvpl.org on a library's terms page. This pass asks only for
  * the general contact email, so its search looks at the contact, terms,
- * and about pages instead. Same "Found by search, not checked" label
- * and source-URL gate as the first pass.
+ * and about pages instead — and, when the company's own site publishes
+ * no email at all, at a reputable third-party page that publishes one,
+ * such as the Better Business Bureau profile (Capital One's
+ * complaints@capitalone.com lives on BBB, not on capitalone.com).
+ * Same "Found by search, not checked" label and source-URL gate as
+ * the first pass.
  *
  * @param {string} apiKey
  * @param {string} senderName
@@ -1198,9 +1202,10 @@ function findGeneralContactEmailViaGemini_(apiKey, senderName) {
   const prompt =
     'Find the general contact email published on the website of the company "' + senderName + '". ' +
     'Look at the company\'s contact page, terms page, and about page, and any broker/employer contact sheet (often a PDF file) — the address is often a general one like questions@, info@, or contact@. ' +
+    'If the company publishes no email address on its own website, a general contact email published on a reputable third-party page — for example the Better Business Bureau (BBB) profile for the company — is acceptable instead; say which page it is published on. ' +
     'Reply with JSON only: {"email": "the published email address, or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null"}. ' +
-    'If the company publishes no email address, set both to null — never invent an address.';
+    'If no email address is published anywhere, set both to null — never invent an address.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
