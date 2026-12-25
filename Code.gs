@@ -1781,6 +1781,21 @@ function buildUnnamedSenderCard_(params) {
   return card.build();
 }
 
+// Two URLs for the same page often differ only by a trailing slash,
+// the scheme, or www (the lookup returned
+// https://www.optoutprescreen.com while the directory holds
+// https://www.optoutprescreen.com/). Compare the address without those.
+function urlsMatch_(a, b) {
+  const norm = function (url) {
+    return String(url || '').toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/+$/, '');
+  };
+  const x = norm(a);
+  return x !== '' && x === norm(b);
+}
+
 /**
  * Runs the email lookup for a sender with no known email contact and
  * adds the result as a section on the opt-out card, below the return
@@ -1788,14 +1803,18 @@ function buildUnnamedSenderCard_(params) {
  * there is no button for it anymore. Every looked-up email is labeled
  * "Found by search, not checked": the add-on never fetches the source
  * or opt-out page, so the addresses are shown as plain text to copy,
- * and the warning sentence comes before the draft button.
+ * and the warning sentence comes before the draft button. One exception:
+ * when the lookup's opt-out page is the same page the card already
+ * opens with a button above (the directory's opt-out form), the section
+ * just points to that button instead of printing the address twice.
  *
  * @param {CardService.CardBuilder} cardBuilder
  * @param {string} senderName
  * @param {string} returnAddress
  * @param {Object} profile
+ * @param {Object} known
  */
-function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile) {
+function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile, known) {
   let result;
   try {
     result = lookupCompanyEmail_(senderName, returnAddress);
@@ -1840,11 +1859,19 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
         )
       );
     if (result.pageUrl) {
-      section.addWidget(
-        CardService.newTextParagraph().setText(
-          'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
-        )
-      );
+      if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
+        section.addWidget(
+          CardService.newTextParagraph().setText(
+            'Opt-out page: use the official opt-out form button above — it opens the same page.'
+          )
+        );
+      } else {
+        section.addWidget(
+          CardService.newTextParagraph().setText(
+            'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
+          )
+        );
+      }
     }
     section.addWidget(
         CardService.newTextParagraph().setText(
@@ -1872,18 +1899,34 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   }
 
   if (result.status === 'page_only') {
-    cardBuilder.addSection(CardService.newCardSection()
-      .setHeader('No published email — opt-out page found')
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
+    // The lookup page is the same page the card already opens with a
+    // button above: point to that button instead of printing the same
+    // address twice. A lookup-found page the add-on does not already
+    // know cannot be a button in the published add-on — the manifest's
+    // openLinkUrlPrefixes only covers the directory's known pages — so
+    // it stays as plain text to copy.
+    if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
+      cardBuilder.addSection(CardService.newCardSection()
+        .setHeader('No published email — opt-out page found')
+        .addWidget(
+          CardService.newTextParagraph().setText(
+            'No contact email is published for this company, but an official opt-out page was found. Use the official opt-out form button above — it opens the same page.'
+          )
+        ));
+    } else {
+      cardBuilder.addSection(CardService.newCardSection()
+        .setHeader('No published email — opt-out page found')
+        .addWidget(
+          CardService.newTextParagraph().setText(
+            'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
+          )
         )
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'Opt-out page: ' + escapeHtml_(result.pageUrl)
-        )
-      ));
+        .addWidget(
+          CardService.newTextParagraph().setText(
+            'Opt-out page: ' + escapeHtml_(result.pageUrl)
+          )
+        ));
+    }
     return result;
   }
 
@@ -2062,7 +2105,7 @@ function buildSenderOptOutCard_(params) {
     // No known email contact: the lookup runs when the card opens and
     // its results land below the return address / opt-out form section —
     // there is no "Find Contact Email" button anymore.
-    const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile);
+    const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile, known);
 
     const customEmailSection = CardService.newCardSection()
       .setHeader('Enter Company Email')
