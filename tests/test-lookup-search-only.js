@@ -6,8 +6,10 @@
 // allowlisted URLs, and no allowlist can cover every company's site),
 // so every looked-up email is labeled "Found by search, not checked"
 // and never "verified". The source and opt-out page addresses are shown
-// as plain text to copy, not links or buttons, and the result card tells
+// as plain text to copy, not links or buttons, and the opt-out card tells
 // the user to check the address on the company's site before using it.
+// The lookup runs when the opt-out card opens — there is no button for
+// it anymore, and the results land on the card itself.
 // A saved lookup is shown again with the same label — an old cached
 // result written when the add-on still fetched pages is never treated
 // as a verification.
@@ -43,24 +45,23 @@ check('fresh lookup makes no fetch to the source or opt-out page',
 check('fresh found result is cached', h.getLookupCache_('acme') !== null &&
   h.getLookupCache_('acme').pageUrl === 'https://acme.com/opt-out');
 
-const foundCard = h.handleFindCompanyEmailClick({ parameters: { senderName: 'Acme', returnAddress: '', messageId: 'm1' } });
-const foundPushed = foundCard.navigation.pushed;
-const foundText = foundPushed.sections.map((s) => s.header || '').join('\n') + '\n' + h.allText(foundPushed);
-check('found card is headed "Found by search, not checked"',
-  foundPushed.sections.some((s) => s.header === 'Found by search, not checked'));
-check('found card names the email', foundText.indexOf('help@acme.com') !== -1);
-check('found card shows the source page address as plain text',
+const foundCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
+const foundText = foundCard.sections.map((s) => s.header || '').join('\n') + '\n' + h.allText(foundCard);
+check('found section is headed "Found by search, not checked"',
+  foundCard.sections.some((s) => s.header === 'Found by search, not checked'));
+check('found section names the email', foundText.indexOf('help@acme.com') !== -1);
+check('found section shows the source page address as plain text',
   foundText.indexOf('https://acme.com/contact') !== -1);
-check('found card shows the opt-out page address as plain text',
+check('found section shows the opt-out page address as plain text',
   foundText.indexOf('https://acme.com/opt-out') !== -1);
-check('found card has no link markup', foundText.indexOf('<a href') === -1);
-check('found card warns before the draft button',
+check('found section has no link markup', foundText.indexOf('<a href') === -1);
+check('found section warns before the draft button',
   foundText.indexOf(WARNING) !== -1 && foundText.indexOf(WARNING) < foundText.indexOf('Use This Email'));
-check('found card offers Use This Email and Go Back',
-  !!h.findButton(foundPushed, 'handleCreateOptOutDraft') && foundText.indexOf('Not Right') !== -1);
-check('found card has no OpenLink widget at all',
-  h.allWidgets(foundPushed).every((w) => !w.openLink));
-check('found card never says verified',
+check('found section offers Use This Email, with no Go Back button',
+  !!h.findButton(foundCard, 'handleCreateOptOutDraft') && foundText.indexOf('Not Right') === -1);
+check('opt-out card has no OpenLink widget at all',
+  h.allWidgets(foundCard).every((w) => !w.openLink));
+check('found section never says verified',
   foundText.toLowerCase().indexOf('verif') === -1);
 
 // A legacy cached result — written when the add-on still fetched the
@@ -75,8 +76,8 @@ r = h.lookupCompanyEmail_('Acme', '');
 check('legacy cached lookup returns found from cache',
   r.status === 'found' && r.cached === true && r.email === 'help@acme.com');
 check('cached lookup makes no Gemini call', stubs.geminiCalls === 0);
-const cachedCard = h.handleFindCompanyEmailClick({ parameters: { senderName: 'Acme', returnAddress: '', messageId: 'm1' } });
-const cachedText = cachedCard.navigation.pushed.sections.map((s) => s.header || '').join('\n') + '\n' + h.allText(cachedCard.navigation.pushed);
+const cachedCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
+const cachedText = cachedCard.sections.map((s) => s.header || '').join('\n') + '\n' + h.allText(cachedCard);
 check('cached legacy result is shown as not checked, never verified',
   cachedText.indexOf('Found by search, not checked') !== -1 &&
   cachedText.toLowerCase().indexOf('verif') === -1);
@@ -104,15 +105,14 @@ r = h.lookupCompanyEmail_('Acme', '');
 check('page-only candidate returns page_only', r.status === 'page_only' && r.pageUrl === 'https://acme.com/opt-out');
 check('page-only lookup makes no fetch to the page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
-const pageCard = h.handleFindCompanyEmailClick({ parameters: { senderName: 'Acme', returnAddress: '', messageId: 'm1' } });
-const pagePushed = pageCard.navigation.pushed;
-const pageText = h.allText(pagePushed);
-check('page-only card shows the page address as plain text',
+const pageCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
+const pageText = h.allText(pageCard);
+check('page-only section shows the page address as plain text',
   pageText.indexOf('https://acme.com/opt-out') !== -1);
-check('page-only card has no link markup and no OpenLink widget',
-  pageText.indexOf('<a href') === -1 && h.allWidgets(pagePushed).every((w) => !w.openLink));
-check('page-only card has no Open Official Opt-Out Page button',
-  !h.allWidgets(pagePushed).some((w) => (w.text || '').indexOf('Open Official Opt-Out Page') !== -1));
+check('page-only section has no link markup and no OpenLink widget',
+  pageText.indexOf('<a href') === -1 && h.allWidgets(pageCard).every((w) => !w.openLink));
+check('page-only section has no Open Official Opt-Out Form button',
+  !h.allWidgets(pageCard).some((w) => (w.text || '').indexOf('Open Official Opt-Out Form') !== -1));
 
 // An email with no source page to check is not offered.
 stubs.userProps.deleteProperty('DU_LOOKUP_acme');

@@ -1094,12 +1094,6 @@ function handleOpenHomepage(e) {
     .build();
 }
 
-function handleGoBack(e) {
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().popCard())
-    .build();
-}
-
 /**
  * Looks up a company's published contact email: Gemini with Google Search
  * grounding finds a candidate, its source page, and an opt-out page.
@@ -1107,8 +1101,8 @@ function handleGoBack(e) {
  * only fetch allowlisted URLs, and no allowlist can cover every
  * company's site. So every looked-up email is labeled "Found by search,
  * not checked", never "verified", and the source and opt-out page
- * addresses are shown as plain text to copy, not links. The result card
- * tells the user to check the address on the company's site before
+ * addresses are shown as plain text to copy, not links. The opt-out
+ * card tells the user to check the address on the company's site before
  * using it. Search results are cached for 30 days; a saved result is
  * shown again with the same "not checked" label.
  *
@@ -1275,164 +1269,6 @@ function setLookupCache_(senderKey, result) {
   }
 }
 
-function handleFindCompanyEmailClick(e) {
-  const accessToken = getGmailAccessToken_(e);
-  if (accessToken) {
-    GmailApp.setCurrentMessageAccessToken(accessToken);
-  }
-
-  const params = (e && e.parameters) || {};
-  const senderName = params.senderName || 'Sender';
-  const returnAddress = params.returnAddress || '';
-
-  // A contact lookup needs a real company name: "Envelope Scan #N" would
-  // send Gemini searching for a company that does not exist. The opt-out
-  // card asks for the name first, so reaching this point unnamed means
-  // the card was opened another way.
-  if (!params.senderName || /^Envelope Scan #/i.test(params.senderName) || params.senderName === 'Advertiser Campaign') {
-    const cardBuilder = CardService.newCardBuilder()
-      .setHeader(CardService.newCardHeader().setTitle('Find Contact Email'));
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(
-        'A company name is needed first — the digest did not name this sender. Go back and enter the company name as printed on the envelope, then tap "Find Contact Email".'
-      )
-    ));
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Go Back')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-    ));
-    const card = cardBuilder.build();
-    return CardService.newActionResponseBuilder()
-      .setNavigation(CardService.newNavigation().pushCard(card))
-      .build();
-  }
-
-  let result;
-  try {
-    result = lookupCompanyEmail_(senderName, returnAddress);
-  } catch (err) {
-    result = { status: 'error', email: '', sourceUrl: '', pageUrl: '', message: 'Lookup failed: ' + err.message, cached: false };
-  }
-
-  const profile = getUserProfile_();
-  const cardBuilder = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Find Contact Email: ' + senderName));
-
-  if (result.status === 'no_key') {
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(
-        'Email lookup needs your own Gemini API key. Add it in the "Email Lookup (Optional)" section on the add-on home card — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button.'
-      )
-    ));
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Open Home Card')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleOpenHomepage'))
-    ));
-  } else if (result.status === 'found') {
-    const section = CardService.newCardSection()
-      .setHeader('Found by search, not checked')
-      .addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel('Contact email (found by search)')
-          .setText(result.email)
-          .setWrapText(true)
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'Found by search, not checked. The add-on did not check this address on the company\'s site.' +
-          (result.cached ? ' (from your saved lookups)' : '')
-        )
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'Source page — copy the address and open it in your browser: ' + escapeHtml_(result.sourceUrl)
-        )
-      );
-    if (result.pageUrl) {
-      section.addWidget(
-        CardService.newTextParagraph().setText(
-          'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
-        )
-      );
-    }
-    section.addWidget(
-        CardService.newTextParagraph().setText(
-          'Check this address on the company\'s site first. The draft includes your name and home address.'
-        )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Use This Email')
-          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-          .setComposeAction(
-            CardService.newAction()
-              .setFunctionName('handleCreateOptOutDraft')
-              .setParameters({
-                recipient: result.email,
-                senderName: senderName,
-                userName: profile.name,
-                userAddress: profile.address
-              }),
-            CardService.ComposedEmailType.STANDALONE_DRAFT
-          )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Not Right — Go Back')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-      );
-    cardBuilder.addSection(section);
-  } else if (result.status === 'page_only') {
-    cardBuilder.addSection(CardService.newCardSection()
-      .setHeader('No published email — opt-out page found')
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
-        )
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'Opt-out page: ' + escapeHtml_(result.pageUrl)
-        )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Go Back')
-          .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-      ));
-  } else if (result.status === 'not_found') {
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(
-        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope, or enter an email yourself on the previous card.'
-      )
-    ));
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Go Back')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-    ));
-  } else {
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(
-        'Email lookup failed: ' + escapeHtml_(result.message || 'unknown error') +
-        ' If this mentions permissions, the project may need re-authorizing with the new scope. You can still enter an email yourself on the previous card.'
-      )
-    ));
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Go Back')
-        .setOnClickAction(CardService.newAction().setFunctionName('handleGoBack'))
-    ));
-  }
-
-  const card = cardBuilder.build();
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(card))
-    .build();
-}
-
 /* ==========================================================================
  * CARD UI BUILDERS
  * ========================================================================== */
@@ -1482,10 +1318,10 @@ function buildHomepageCard_() {
     .setHeader('Email Lookup (Optional)')
     .addWidget(
       CardService.newTextParagraph().setText(
-        'The "Find contact email" button searches the web for a company\'s published contact email. ' +
+        'The email lookup searches the web for a company\'s published contact email when an opt-out card opens for a sender with no known email contact. ' +
         'Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
-        'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when you tap the button. ' +
+        'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
       )
     );
@@ -1945,6 +1781,130 @@ function buildUnnamedSenderCard_(params) {
 }
 
 /**
+ * Runs the email lookup for a sender with no known email contact and
+ * adds the result as a section on the opt-out card, below the return
+ * address / opt-out form section. The lookup runs when the card opens —
+ * there is no button for it anymore. Every looked-up email is labeled
+ * "Found by search, not checked": the add-on never fetches the source
+ * or opt-out page, so the addresses are shown as plain text to copy,
+ * and the warning sentence comes before the draft button.
+ *
+ * @param {CardService.CardBuilder} cardBuilder
+ * @param {string} senderName
+ * @param {string} returnAddress
+ * @param {Object} profile
+ */
+function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile) {
+  let result;
+  try {
+    result = lookupCompanyEmail_(senderName, returnAddress);
+  } catch (err) {
+    result = { status: 'error', email: '', sourceUrl: '', pageUrl: '', message: 'Lookup failed: ' + err.message, cached: false };
+  }
+
+  if (result.status === 'no_key') {
+    cardBuilder.addSection(CardService.newCardSection()
+      .setHeader('Email Lookup')
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Email lookup needs your own Gemini API key. Add it in the "Email Lookup (Optional)" section on the add-on home card — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Open Home Card')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleOpenHomepage'))
+      ));
+    return;
+  }
+
+  if (result.status === 'found') {
+    const section = CardService.newCardSection()
+      .setHeader('Found by search, not checked')
+      .addWidget(
+        CardService.newDecoratedText()
+          .setTopLabel('Contact email (found by search)')
+          .setText(result.email)
+          .setWrapText(true)
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Found by search, not checked. The add-on did not check this address on the company\'s site.' +
+          (result.cached ? ' (from your saved lookups)' : '')
+        )
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Source page — copy the address and open it in your browser: ' + escapeHtml_(result.sourceUrl)
+        )
+      );
+    if (result.pageUrl) {
+      section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Opt-out page — copy the address and open it in your browser: ' + escapeHtml_(result.pageUrl)
+        )
+      );
+    }
+    section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Check this address on the company\'s site first. The draft includes your name and home address.'
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Use This Email')
+          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+          .setComposeAction(
+            CardService.newAction()
+              .setFunctionName('handleCreateOptOutDraft')
+              .setParameters({
+                recipient: result.email,
+                senderName: senderName,
+                userName: profile.name,
+                userAddress: profile.address
+              }),
+            CardService.ComposedEmailType.STANDALONE_DRAFT
+          )
+      );
+    cardBuilder.addSection(section);
+    return;
+  }
+
+  if (result.status === 'page_only') {
+    cardBuilder.addSection(CardService.newCardSection()
+      .setHeader('No published email — opt-out page found')
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'No contact email is published for this company, but an official opt-out page was found. Copy the address below and open it in your browser.'
+        )
+      )
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Opt-out page: ' + escapeHtml_(result.pageUrl)
+        )
+      ));
+    return;
+  }
+
+  if (result.status === 'not_found') {
+    cardBuilder.addSection(CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope, or enter an email yourself below.'
+      )
+    ));
+    return;
+  }
+
+  // 'error'
+  cardBuilder.addSection(CardService.newCardSection().addWidget(
+    CardService.newTextParagraph().setText(
+      'Email lookup failed: ' + escapeHtml_(result.message || 'unknown error') +
+      ' If this mentions permissions, the project may need re-authorizing with the new scope. You can still enter an email yourself below.'
+    )
+  ));
+}
+
+/**
  * Builds the per-sender opt-out card:
  * - When a known email contact exists: lets user create a Gmail draft (never sent silently).
  * - When no email contact exists: shows the return address (from envelope/directory)
@@ -2097,6 +2057,11 @@ function buildSenderOptOutCard_(params) {
 
     card.addSection(mailSection);
 
+    // No known email contact: the lookup runs when the card opens and
+    // its results land below the return address / opt-out form section —
+    // there is no "Find Contact Email" button anymore.
+    addLookupResultSection_(card, senderName, displayReturnAddress, profile);
+
     const customEmailSection = CardService.newCardSection()
       .setHeader('Enter Company Email')
       .addWidget(
@@ -2122,21 +2087,8 @@ function buildSenderOptOutCard_(params) {
       )
       .addWidget(
         CardService.newTextParagraph().setText(
-          'Don\'t know the email? The lookup searches the web for the company\'s <b>published</b> contact email. Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. It needs your own Gemini API key — set it on the add-on home card first.'
+          'If the lookup above found nothing, or the address it found is wrong, enter the company\'s privacy or opt-out email yourself.'
         )
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Find Contact Email')
-          .setOnClickAction(
-            CardService.newAction()
-              .setFunctionName('handleFindCompanyEmailClick')
-              .setParameters({
-                senderName: senderName,
-                returnAddress: displayReturnAddress,
-                messageId: String((params && params.messageId) || '')
-              })
-          )
       );
 
     card.addSection(customEmailSection);

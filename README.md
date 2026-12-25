@@ -40,7 +40,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 | `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
 | `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
 | `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
-| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key). It never fetches company pages. Only used when you tap "Find contact email". |
+| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key). It never fetches company pages. Only used when an opt-out card opens for a sender with no known email contact. |
 
 ---
 
