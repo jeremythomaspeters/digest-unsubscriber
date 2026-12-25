@@ -263,4 +263,31 @@ r = h.lookupCompanyEmail_('Acme', '');
 check('page-only with an empty second pass stays page_only',
   r.status === 'page_only' && r.pageUrl === 'https://acme.com/opt-out' && stubs.geminiCalls === 2);
 
+// Second pass accepts a reputable third-party page when the company's
+// own site publishes no email at all: Capital One publishes no email
+// on capitalone.com — its complaints@capitalone.com lives on BBB's
+// page. The second pass prefers the company's own site and only falls
+// back to a third-party page when the company publishes none.
+stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.geminiReply = (prompt) => {
+  if (prompt.indexOf('Find the general contact email') !== -1) {
+    return { email: 'complaints@capitalone.com', sourceUrl: 'https://www.bbb.org/us/va/mclean/profile/credit-card-companies/capital-one' };
+  }
+  return { email: '', sourceUrl: '', optOutPageUrl: '' };
+};
+stubs.geminiGroundingUrls = ['https://www.bbb.org/us/va/mclean/profile/credit-card-companies/capital-one'];
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001');
+check('second pass accepts a BBB-published email when the company site has none',
+  r.status === 'found' && r.email === 'complaints@capitalone.com' &&
+  r.sourceUrl === 'https://www.bbb.org/us/va/mclean/profile/credit-card-companies/capital-one');
+const thirdPartyPrompts = stubs.urlFetchOptions
+  .map((o) => JSON.parse(o.payload).contents[0].parts[0].text)
+  .filter((p) => p.indexOf('Find the general contact email') !== -1);
+check('second-pass prompt falls back to a reputable third-party page only when the company site has none',
+  thirdPartyPrompts.every((p) => p.indexOf('publishes no email address on its own website') !== -1 &&
+    p.indexOf('reputable third-party page') !== -1 &&
+    p.indexOf('Better Business Bureau') !== -1));
+stubs.geminiGroundingUrls = [];
+
 finish('lookup is search-only (option B)');
