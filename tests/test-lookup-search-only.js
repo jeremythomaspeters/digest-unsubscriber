@@ -169,4 +169,54 @@ stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'garbage', optOutPageUr
 r = h.lookupCompanyEmail_('Acme', '');
 check('email with an unusable source page is not offered', r.status === 'not_found');
 
+// Second pass: the first pass asks about stopping physical mail, so its
+// search looks at opt-out pages — and can miss a plain published
+// contact email. The library's questions@wvpl.org lives on its terms
+// page, not an opt-out page. When the first pass finds nothing at all,
+// a second, differently framed search asks only for the general contact
+// email (contact, terms, and about pages).
+stubs.userProps.deleteProperty('DU_LOOKUP_wissahickon valley public library');
+stubs.geminiReply = (prompt) => {
+  if (prompt.indexOf('Find the general contact email') !== -1) {
+    return { email: 'questions@wvpl.org', sourceUrl: 'https://www.wvpl.org/about-us/terms' };
+  }
+  return null;
+};
+stubs.geminiGroundingUrls = ['https://www.wvpl.org/about-us/terms'];
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422');
+check('second pass finds the general contact email the first pass missed',
+  r.status === 'found' && r.email === 'questions@wvpl.org' &&
+  r.sourceUrl === 'https://www.wvpl.org/about-us/terms');
+check('second pass runs only when the first pass found nothing', stubs.geminiCalls === 2);
+check('second-pass found result is cached',
+  h.getLookupCache_('wissahickon valley public library') !== null);
+const secondPassPrompts = stubs.urlFetchOptions
+  .map((o) => JSON.parse(o.payload).contents[0].parts[0].text);
+check('second-pass prompt asks for the general contact email, not an opt-out',
+  secondPassPrompts.some((p) => p.indexOf('Find the general contact email') !== -1 &&
+    p.indexOf("contact page, terms page, and about page") !== -1) &&
+  secondPassPrompts.filter((p) => p.indexOf('Find the general contact email') !== -1)
+    .every((p) => p.indexOf('stopping its physical mail') === -1));
+check('second pass uses Search grounding',
+  JSON.parse(stubs.urlFetchOptions[stubs.urlFetchOptions.length - 1].payload).tools !== undefined);
+const wvplCard = h.buildSenderOptOutCard_({ senderName: 'Wissahickon Valley Public Library', hasExplicitSender: 'true', returnAddress: '650 Skippack Pike, Blue Bell, PA 19422', isRealScan: 'false', messageId: 'm1' });
+check('second-pass found card offers the draft', !!h.findButton(wvplCard, 'handleCreateOptOutDraft'));
+stubs.geminiGroundingUrls = [];
+
+// Both passes find nothing: still not_found, after two searches.
+stubs.userProps.deleteProperty('DU_LOOKUP_wissahickon valley public library');
+stubs.geminiReply = () => null;
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422');
+check('both passes empty returns not_found', r.status === 'not_found');
+check('both passes empty made two Gemini calls', stubs.geminiCalls === 2);
+
+// First pass finds the email: the second pass never runs.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact', optOutPageUrl: '' };
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Acme', '');
+check('first pass found means no second pass', r.status === 'found' && stubs.geminiCalls === 1);
+
 finish('lookup is search-only (option B)');

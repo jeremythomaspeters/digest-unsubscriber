@@ -186,8 +186,9 @@ global.UrlFetchApp = {
           }),
         };
       }
-      const text = geminiReply
-        ? JSON.stringify(geminiReply)
+      const reply = typeof geminiReply === 'function' ? geminiReply(promptText) : geminiReply;
+      const text = reply
+        ? JSON.stringify(reply)
         : 'No email is published for this company.';
       return {
         getResponseCode: () => 200,
@@ -313,6 +314,7 @@ module.exports = {
   identifySenderViaGemini_,
   identifyOcrSender_,
   lookupCompanyEmail_,
+  findGeneralContactEmailViaGemini_,
   getLookupCache_,
   setLookupCache_,
   ocrScanByFilename_,
