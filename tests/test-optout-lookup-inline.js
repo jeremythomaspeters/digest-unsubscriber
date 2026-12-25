@@ -39,6 +39,46 @@ check('lookup warns before the Use This Email button',
   text.indexOf("Check this address on the company's site first.") !== -1 &&
   text.indexOf("Check this address on the company's site first.") < text.indexOf('Use This Email'));
 check('lookup offers Use This Email', !!findButton(card, 'handleCreateOptOutDraft'));
+check('found card still shows the manual email box',
+  !!allWidgets(card).find((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
+
+// The lookup asks for a physical-mail opt-out page, not an email
+// unsubscribe page (Capital One's lookup page was email-only).
+const lastGemini = stubs.urlFetchOptions[stubs.urlFetchOptions.length - 1];
+const promptText = JSON.parse(lastGemini.payload).contents[0].parts[0].text;
+check('lookup prompt asks for a physical-mail opt-out page',
+  promptText.indexOf('physical mail') !== -1);
+check('lookup prompt excludes email unsubscribes',
+  promptText.indexOf('not unsubscribing from emails') !== -1);
+
+// No published email found: the manual email box is hidden — there is
+// nothing to draft to, and the box would only invite a guessed address.
+stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: '' };
+const notFoundCard = h.buildSenderOptOutCard_({
+  senderName: 'Capital One', hasExplicitSender: 'true',
+  returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
+  isRealScan: 'true', messageId: 'm1',
+});
+check('not-found card says no published email',
+  allText(notFoundCard).indexOf('No published contact email was found') !== -1);
+check('not-found card hides the manual email box',
+  !allWidgets(notFoundCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
+check('not-found card hides the manual draft button',
+  !allWidgets(notFoundCard).some((w) => (w.text || '') === 'Create Draft to This Email'));
+
+// Page-only (an opt-out page, no email): the box is hidden too.
+stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/' };
+const pageOnlyCard = h.buildSenderOptOutCard_({
+  senderName: 'Capital One', hasExplicitSender: 'true',
+  returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
+  isRealScan: 'true', messageId: 'm1',
+});
+check('page-only card shows the opt-out page as plain text',
+  allText(pageOnlyCard).indexOf('https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/') !== -1);
+check('page-only card hides the manual email box',
+  !allWidgets(pageOnlyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
 // No key: the card says so and offers the home card, instead of
 // silently showing no lookup section.
@@ -52,6 +92,8 @@ const noKeyCard = h.buildSenderOptOutCard_({
 check('no-key card says the lookup needs a Gemini key',
   allText(noKeyCard).indexOf('Email lookup needs your own Gemini API key') !== -1);
 check('no-key card offers the home card', !!findButton(noKeyCard, 'handleOpenHomepage'));
+check('no-key card still shows the manual email box',
+  !!allWidgets(noKeyCard).find((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
 // A sender with a known email contact never runs the lookup at all.
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');

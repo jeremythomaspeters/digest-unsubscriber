@@ -1,6 +1,6 @@
 # Email lookup design — Snail Mail Unsubscriber
 
-Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (9 checks pass). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
+Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (11 checks pass). **Changed Dec 24, 2026: the manual "Enter Company Email" box is hidden when no published email is found** (nothing published, or only an opt-out page) — there is nothing to draft to, and the box would only invite a guessed address; and the lookup prompt now asks for a physical-mail opt-out page, not an email unsubscribe page (Capital One's lookup page was email-only — its mail opt-out is OptOutPrescreen, already the directory webUrl). Test file now 20 checks pass. Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key.
 
 ## Goal
 
@@ -23,7 +23,9 @@ is never shown as if it had been checked.
       "Find the customer-service or opt-out contact email for [company name]
       [city/state from the return address, if any]. Return the email address
       and the URL of the page it is published on. If no email is published,
-      say so." Model: `gemini-3.5-flash-lite` (already verified working).
+      say so — and give the official page for opting out of physical mail
+      or postal mailings instead, never an email unsubscribe page."
+      Model: `gemini-3.5-flash-lite` (already verified working).
    b. **No fetch — label, don't check.** The add-on never fetches the cited
       page or the opt-out page. A versioned deployment can only fetch
       allowlisted URLs, and no allowlist can cover every company's site, so
@@ -50,7 +52,9 @@ is never shown as if it had been checked.
 4. If no email is published (common — many companies only offer a form or a
    phone), the search may return the official opt-out page URL instead. That
    address is shown as plain text to copy — never fetched, never a link or
-   button — and the card says no published email was found. If no key is
+   button — and the card says no published email was found. The manual
+   "Enter Company Email" box is hidden in both cases — there is nothing to
+   draft to, and the box would only invite a guessed address. If no key is
    set, the card says the lookup needs one, with a button to the home card.
 
 ## The no-fetch rule (the whole point)
