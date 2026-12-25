@@ -96,4 +96,14 @@ check('openLinkUrlPrefixes includes the match-all wildcard for lookup-found page
 check('openLinkUrlPrefixes is only the wildcard, no hardcoded list',
   linkList.length === 1 && linkList[0] === '*');
 
+// The ⋮ menu lists Registries and Email Lookup, each wired to the
+// handler that opens its card.
+const universalActions = (manifest.addOns && manifest.addOns.common && manifest.addOns.common.universalActions) || [];
+const actionByLabel = {};
+universalActions.forEach((a) => { actionByLabel[a.label] = a.runFunction; });
+check('⋮ menu has a Registries action', actionByLabel['Registries'] === 'handleOpenRegistriesCard');
+check('⋮ menu has an Email Lookup action', actionByLabel['Email Lookup'] === 'handleOpenLookupCard');
+check('both ⋮ menu actions open a card',
+  typeof h.handleOpenRegistriesCard === 'function' && typeof h.handleOpenLookupCard === 'function');
+
 finish('manifest allowlist coverage');

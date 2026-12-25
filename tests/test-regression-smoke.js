@@ -5,29 +5,41 @@
 const h = require('./harness');
 const { check, finish, allWidgets, stubs } = h;
 
-// Home card builds and still has the Email Lookup section, no Registries.
+// Home card builds and no longer carries the Email Lookup section —
+// the key settings moved to the ⋮ menu ("Email Lookup"). No Registries
+// section on the home card either; those live in the menu too.
 let home = h.buildHomepageCard_();
 check('home card builds', !!home);
-check('home card has Email Lookup section',
-  home.sections.some((s) => s.header === 'Email Lookup (Optional)'));
+check('home card has no Email Lookup section',
+  !home.sections.some((s) => s.header === 'Email Lookup (Optional)'));
 check('home card has no Registries section',
   !home.sections.some((s) => s.header.indexOf('Registries') === 0));
 
-// Key-box hide: no key set -> input + Save; key saved -> neither, Clear stays.
-let lookup = home.sections.find((s) => s.header === 'Email Lookup (Optional)');
+// The lookup card (⋮ menu) carries the section instead, with the same
+// key-box hide: no key set -> input + Save; key saved -> neither, Clear stays.
+const lookupResp = h.handleOpenLookupCard({});
+const lookupCard = lookupResp.navigation.pushed;
+check('lookup menu opens a card', !!lookupCard);
+let lookup = lookupCard.sections.find((s) => s.header === 'Email Lookup (Optional)');
+check('lookup card has Email Lookup section', !!lookup);
+check('lookup card text names the key and the free grounded searches',
+  lookup.widgets.some((w) => w.kind === 'textParagraph' &&
+    w.text.indexOf('Gemini API key') !== -1 &&
+    w.text.indexOf('5,000 free grounded searches') !== -1));
 check('no key: input box present',
   lookup.widgets.some((w) => w.kind === 'textInput' && w.fieldName === 'lookupApiKey'));
 check('no key: Save button present',
   lookup.widgets.some((w) => w.kind === 'textButton' && w.text === 'Save Gemini API Key'));
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
-home = h.buildHomepageCard_();
-lookup = home.sections.find((s) => s.header === 'Email Lookup (Optional)');
+lookup = h.buildLookupCard_().sections.find((s) => s.header === 'Email Lookup (Optional)');
 check('key saved: input box hidden',
   !lookup.widgets.some((w) => w.kind === 'textInput'));
 check('key saved: Save button hidden',
   !lookup.widgets.some((w) => w.kind === 'textButton' && w.text === 'Save Gemini API Key'));
 check('key saved: Clear Saved Key present',
   lookup.widgets.some((w) => w.kind === 'textButton' && w.text === 'Clear Saved Key'));
+check('key saved: status says key saved',
+  lookup.widgets.some((w) => w.kind === 'textParagraph' && w.text.indexOf('Status: key saved.') !== -1));
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 
 // Registries menu: four registries, including DirectMail.com.

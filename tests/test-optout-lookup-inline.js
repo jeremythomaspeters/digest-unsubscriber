@@ -124,8 +124,8 @@ const foundSamePageCard = h.buildSenderOptOutCard_({
 check('found section links the opt-out page as a button',
   !!allWidgets(foundSamePageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.optoutprescreen.com/'));
 
-// No key: the card says so and offers the home card, instead of
-// silently showing no lookup section.
+// No key: the card says so and offers the Email Lookup card in the
+// ⋮ menu, instead of silently showing no lookup section.
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
 const noKeyCard = h.buildSenderOptOutCard_({
@@ -135,7 +135,7 @@ const noKeyCard = h.buildSenderOptOutCard_({
 });
 check('no-key card says the lookup needs a Gemini key',
   allText(noKeyCard).indexOf('Email lookup needs your own Gemini API key') !== -1);
-check('no-key card offers the home card', !!findButton(noKeyCard, 'handleOpenHomepage'));
+check('no-key card offers the Email Lookup menu card', !!findButton(noKeyCard, 'handleOpenLookupCard'));
 check('no-key card never shows the manual email box',
   !allWidgets(noKeyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
