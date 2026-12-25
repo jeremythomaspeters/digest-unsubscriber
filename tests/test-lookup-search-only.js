@@ -5,11 +5,16 @@
 // never fetches those pages (a versioned deployment can only fetch
 // allowlisted URLs, and no allowlist can cover every company's site),
 // so every looked-up email is labeled "Found by search, not checked"
-// and never "verified". The source and opt-out page addresses are shown
-// as plain text to copy, not links or buttons, and the opt-out card tells
-// the user to check the address on the company's site before using it.
-// The lookup runs when the opt-out card opens — there is no button for
-// it anymore, and the results land on the card itself.
+// and never "verified". The source and opt-out pages are buttons only
+// when the manifest's openLinkUrlPrefixes covers them — the editor
+// rejects the match-all wildcard, so the list is the known pages only
+// (Code.gs linkCoveredByManifest_). An uncovered page is left out
+// entirely, never plain text. The opt-out card tells the user to check
+// the address on the company's site before using it. The lookup runs
+// when the opt-out card opens — there is no button for it anymore, and
+// the results land on the card itself. Covered-button cases live in
+// test-optout-lookup-inline.js (Giant); Acme here is uncovered, so its
+// pages are omitted.
 // A saved lookup is shown again with the same label — an old cached
 // result written when the add-on still fetched pages is never treated
 // as a verification.
@@ -50,10 +55,12 @@ const foundText = foundCard.sections.map((s) => s.header || '').join('\n') + '\n
 check('found section is headed "Found by search, not checked"',
   foundCard.sections.some((s) => s.header === 'Found by search, not checked'));
 check('found section names the email', foundText.indexOf('help@acme.com') !== -1);
-check('found section links the source page as a button',
-  !!h.allWidgets(foundCard).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://acme.com/contact'));
-check('found section links the opt-out page as a button',
-  !!h.allWidgets(foundCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
+// Acme's pages are not covered by the manifest's openLinkUrlPrefixes,
+// so neither gets a button — and neither address is printed as text.
+check('found section adds no button for an uncovered source page',
+  !h.allWidgets(foundCard).some((w) => w.text === 'Open Source Page'));
+check('found section adds no button for an uncovered opt-out page',
+  !h.allWidgets(foundCard).some((w) => w.text === 'Open Opt-Out Page'));
 check('found section shows no page address as plain text',
   foundText.indexOf('https://acme.com/contact') === -1 && foundText.indexOf('https://acme.com/opt-out') === -1);
 check('found section has no link markup', foundText.indexOf('<a href') === -1);
@@ -61,8 +68,8 @@ check('found section warns before the draft button',
   foundText.indexOf(WARNING) !== -1 && foundText.indexOf(WARNING) < foundText.indexOf('Use This Email'));
 check('found section offers Use This Email, with no Go Back button',
   !!h.findButton(foundCard, 'handleCreateOptOutDraft') && foundText.indexOf('Not Right') === -1);
-check('opt-out card opens the source and opt-out pages as links',
-  h.allWidgets(foundCard).filter((w) => w.openLink).length === 2);
+check('opt-out card opens no uncovered page as a link',
+  h.allWidgets(foundCard).filter((w) => w.openLink).length === 0);
 check('found section never says verified',
   foundText.toLowerCase().indexOf('verif') === -1);
 
@@ -98,8 +105,8 @@ stubs.geminiCalls = 0;
 r = h.lookupCompanyEmail_('Acme', '');
 check('expired cache falls through to a fresh lookup', r.status === 'found' && stubs.geminiCalls === 1);
 
-// Page-only: no email published, only an opt-out page. It is shown as
-// plain text to copy — never fetched, never a link or button.
+// Page-only: no email published, only an opt-out page. It is never
+// fetched. Acme's page is uncovered, so no button — and never plain text.
 stubs.userProps.deleteProperty('DU_LOOKUP_acme');
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://acme.com/opt-out' };
 stubs.urlFetchCalls.length = 0;
@@ -109,8 +116,10 @@ check('page-only lookup makes no fetch to the page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
 const pageCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
 const pageText = h.allText(pageCard);
-check('page-only section links the opt-out page as a button',
-  !!h.allWidgets(pageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
+check('page-only section adds no button for an uncovered page',
+  !h.allWidgets(pageCard).some((w) => w.text === 'Open Opt-Out Page'));
+check("page-only section says the page can't be opened from the add-on",
+  pageText.indexOf("can't be opened from the add-on") !== -1);
 check('page-only section shows no page address as plain text',
   pageText.indexOf('https://acme.com/opt-out') === -1);
 check('page-only section has no link markup',

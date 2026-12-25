@@ -9,17 +9,17 @@
 //   page buttons) and every registry URL (the Registries card).
 //
 // The email lookup no longer fetches company pages (option B, Dec 24):
-// it is search-only. Its result pages are shown as links, and a lookup
-// can return any company's page, so openLinkUrlPrefixes is just the
-// match-all wildcard "*" — no hardcoded list (Jeremy prefers the
-// wildcard over the hardcoded list, Dec 24). Google's docs allow it when
-// the functionality requires it, and warn it can prolong the add-on
-// review. The urlFetchWhitelist still covers only the two fixed
-// endpoints the add-on fetches: the Drive export endpoint (OCR read)
-// and the Gemini API (lookup). The coverage checks below still assert
-// every directory and registry URL opens — via the wildcard — so
-// removing it would fail loudly here instead of silently breaking a
-// button.
+// it is search-only. Its result pages are shown as links only when the
+// manifest covers them (Code.gs linkCoveredByManifest_). There is NO
+// match-all wildcard: the editor rejects "*" in openLinkUrlPrefixes —
+// Google's own rule is that every prefix must be a valid https:// URL
+// with a full domain and a non-empty path, and a bare "*" fails all
+// three — so the list is the directory's known pages only, mirrored in
+// Code.gs as OPEN_LINK_URL_PREFIXES_ (this test asserts the two match
+// exactly). An uncovered lookup page is left out entirely, never plain
+// text. The urlFetchWhitelist still covers only the two fixed endpoints
+// the add-on fetches: the Drive export endpoint (OCR read) and the
+// Gemini API (lookup).
 //
 // Run with: node tests/test-allowlist-coverage.js
 const fs = require('fs');
@@ -32,18 +32,18 @@ const manifest = JSON.parse(
 );
 
 // Google's matching rule: the URL is identical to the prefix, or a
-// child of it (starts with the prefix). The match-all wildcard "*"
-// matches every URL.
+// child of it (starts with the prefix). Strict — no www normalization,
+// the published add-on matches the same way.
 function covers(prefixes, url) {
-  return (prefixes || []).some((p) => p === '*' || url === p || url.indexOf(p) === 0);
+  return (prefixes || []).some((p) => url === p || url.indexOf(p) === 0);
 }
 
 // Google's prefix format rule: https://, a full domain, and a
 // non-empty path — 'https://www.google.com/' is valid,
-// 'https://www.google.com' is not. The match-all wildcard "*" is the
-// documented exception for matching all links.
+// 'https://www.google.com' is not. A bare "*" is not a valid prefix:
+// the editor refuses to save a manifest that contains one.
 function validPrefix(p) {
-  return p === '*' || /^https:\/\/[^\/]+\//.test(p || '');
+  return /^https:\/\/[^\/]+\//.test(p || '');
 }
 
 const fetchList = manifest.urlFetchWhitelist || [];
@@ -88,10 +88,11 @@ check('every registry URL is covered by openLinkUrlPrefixes',
 check('every openLinkUrlPrefixes entry is a valid https:// prefix with a non-empty path',
   linkList.every(validPrefix));
 
-check('openLinkUrlPrefixes includes the match-all wildcard for lookup-found pages',
-  linkList.indexOf('*') !== -1);
+check('openLinkUrlPrefixes has no match-all wildcard (the editor rejects "*")',
+  linkList.indexOf('*') === -1);
 
-check('openLinkUrlPrefixes is only the wildcard, no hardcoded list',
-  linkList.length === 1 && linkList[0] === '*');
+check('openLinkUrlPrefixes matches the Code.gs mirror list exactly',
+  linkList.length === (h.OPEN_LINK_URL_PREFIXES || []).length &&
+  linkList.every((p, i) => p === h.OPEN_LINK_URL_PREFIXES[i]));
 
 finish('manifest allowlist coverage');
