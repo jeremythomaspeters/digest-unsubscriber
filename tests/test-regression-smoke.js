@@ -48,12 +48,13 @@ const valpak = digest.mailpieces.find((p) => p.senderName === 'Valpak');
 check('Valpak piece still flagged junk', valpak && valpak.isJunk === true);
 
 // Giant Food Stores is web-form only: info@giantfoodstores.com bounces
-// (550 5.4.1, Dec 24, 2026), so the directory entry carries no email and
-// the card must offer the Privacy Center form, not a draft.
-const giant = h.lookupKnownSender_('Giant Food Stores');
-check('Giant directory entry has no email', giant && giant.email === '');
-check('Giant directory entry keeps the Privacy Center URL',
-  giant && giant.webUrl === 'https://giantfoodstores.com/privacy-center');
+// (550 5.4.1, Dec 24, 2026). There is no directory entry any more, so
+// the card runs the lookup like every other sender — and with nothing
+// published, it finds nothing and offers the registries instead of a
+// draft to the dead address.
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.geminiReply = null;
+stubs.geminiCalls = 0;
 const giantCard = h.buildSenderOptOutCard_({
   senderName: 'Giant Food Stores',
   hasExplicitSender: 'true',
@@ -63,6 +64,7 @@ const giantCard = h.buildSenderOptOutCard_({
   isRealScan: 'false',
   messageId: 'msg-1',
 });
+check('Giant card runs the lookup, not a hardcoded entry', stubs.geminiCalls > 0);
 check('Giant card is the web opt-out card, not the email card',
   giantCard.header.subtitle === 'Direct mail / web opt-out');
 check('Giant card has no email-draft section',
@@ -70,10 +72,11 @@ check('Giant card has no email-draft section',
 check('Giant card offers no draft to the dead address',
   !allWidgets(giantCard).some((w) => w.composeAction && w.composeAction.parameters &&
     w.composeAction.parameters.recipient === 'info@giantfoodstores.com'));
-check('Giant card explains why there is no email option',
-  h.allText(giantCard).indexOf('bounces') !== -1);
-check('Giant card opens the Privacy Center form',
-  allWidgets(giantCard).some((w) => w.kind === 'textButton' && w.openLink &&
+check('Giant card says no published email or page was found',
+  h.allText(giantCard).indexOf('No published contact email or web opt-out page was found') !== -1);
+check('Giant card has no hardcoded Privacy Center button',
+  !allWidgets(giantCard).some((w) => w.kind === 'textButton' && w.openLink &&
     w.openLink.url === 'https://giantfoodstores.com/privacy-center'));
+stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 
 finish('regression smoke');

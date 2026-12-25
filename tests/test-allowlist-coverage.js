@@ -5,8 +5,8 @@
 //
 // - urlFetchWhitelist must cover the Drive export endpoint (OCR read)
 //   and the Gemini API endpoint (email lookup).
-// - openLinkUrlPrefixes must cover every directory webUrl (the opt-out
-//   page buttons) and every registry URL (the Registries card).
+// - openLinkUrlPrefixes must cover every registry URL (the Registries
+//   card) and any page the lookup returns (the match-all wildcard).
 //
 // The email lookup no longer fetches company pages (option B, Dec 24):
 // it is search-only. Its result pages are shown as links, and a lookup
@@ -19,9 +19,11 @@
 // Services conflict / stale editor state, not the wildcard).
 // The urlFetchWhitelist still covers only the two fixed endpoints the
 // add-on fetches: the Drive export endpoint (OCR read) and the Gemini
-// API (lookup). The coverage checks below still assert every directory
-// and registry URL opens — via the wildcard — so removing it would fail
-// loudly here instead of silently breaking a button.
+// API (lookup and sender identification). The coverage checks below
+// still assert every registry URL opens — via the wildcard — so
+// removing it would fail loudly here instead of silently breaking a
+// button. There is no company directory any more (AI-only, Dec 25), so
+// there are no hardcoded company URLs left to cover.
 //
 // Run with: node tests/test-allowlist-coverage.js
 const fs = require('fs');
@@ -74,12 +76,10 @@ check('openLinkUrlPrefixes covers the Giant opt-out page',
 check('openLinkUrlPrefixes covers the Ambler Ambulance site',
   covers(linkList, 'https://amblerambulance.org/'));
 
-const uncoveredWebUrls = (h.KNOWN_SENDER_DIRECTORY || [])
-  .filter((entry) => entry.webUrl)
-  .map((entry) => entry.webUrl)
-  .filter((url) => !covers(linkList, url));
-check('every directory webUrl is covered by openLinkUrlPrefixes',
-  uncoveredWebUrls.length === 0);
+// No hardcoded company directory any more (AI-only, Dec 25): nothing
+// per-company is stored in the code for the allowlist to cover.
+check('no hardcoded company directory exists',
+  h.KNOWN_SENDER_DIRECTORY === undefined);
 
 const uncoveredRegistryUrls = (h.REGISTRIES || [])
   .map((entry) => entry.url)
