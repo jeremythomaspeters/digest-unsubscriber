@@ -52,19 +52,29 @@ check('registries menu includes DirectMail.com', labels.includes('DirectMail.com
 check('DirectMail.com opens the mail preference URL',
   regSec.widgets.some((w) => w.topLabel === 'DirectMail.com' && w.button && w.button.openLink.url === 'https://www.directmail.com/mail_preference/'));
 
-// The "How mail opt-outs work" banner moved off the digest card and
-// into the Registries menu card as its intro paragraph.
-check('registries menu carries the How mail opt-outs work text',
+// The "How mail opt-outs work" banner and the timing note are one
+// combined paragraph now: no federal registry, the four registries
+// below or a direct contact, the timing with the pre-printed reason,
+// and the existing-customer rule — each said once.
+check('registries menu carries the combined How mail opt-outs work text',
   regSec.widgets.some((w) => w.kind === 'textParagraph' &&
     w.text.indexOf('How mail opt-outs work:') !== -1 &&
-    w.text.indexOf('no federal do-not-mail registry') !== -1));
-
-// The timing note moved off the opt-out card and into the Registries
-// menu card, right under the banner.
-check('registries menu carries the timing note',
-  regSec.widgets.some((w) => w.kind === 'textParagraph' &&
-    w.text.indexOf('Timing note:') !== -1 &&
-    w.text.indexOf('pre-printed mail runs') !== -1));
+    w.text.indexOf('no federal do-not-mail registry') !== -1 &&
+    w.text.indexOf('four national registries below') !== -1 &&
+    w.text.indexOf('several weeks (catalogs up to 90 days)') !== -1 &&
+    w.text.indexOf('mail runs are pre-printed') !== -1 &&
+    w.text.indexOf('must go to that company directly') !== -1));
+const regText = regSec.widgets.map((w) => w.text || '').join(' ');
+check('the 90-day timing is stated only once on the card',
+  (regText.match(/up to 90 days/g) || []).length === 1);
+check('the timing note label is gone',
+  regText.indexOf('Timing note:') === -1);
+// The timing repeats that used to sit next to the Open buttons are
+// gone too — the intro paragraph covers timing for all four.
+check('DMAchoice description no longer repeats the timing',
+  regText.indexOf('allow weeks to 90 days') === -1);
+check('CatalogChoice description no longer repeats the timing',
+  regText.indexOf('allow up to 90 days to take effect') === -1);
 
 // The sample digest still parses the same way.
 const digest = h.testParseDigestHtml();
