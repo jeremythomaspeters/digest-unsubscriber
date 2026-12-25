@@ -3,7 +3,9 @@
 // and the Postal Store ad) are not shown in the app at all: they are
 // not a piece of mail. They used to render with a note instead of an
 // Opt out button; now they are dropped from the digest card entirely,
-// and the Mailpieces count is the visible-mailpiece count. Named
+// and both the subtitle count and the Mailpieces count are the
+// visible-mailpiece count — not USPS's count from the digest HTML,
+// which counts an ad as a mailpiece. Named
 // campaign mail (AARP, Valpak) and real envelope scans keep theirs.
 // Run: node tests/test-ad-campaign-no-optout.js
 const h = require('./harness.js');
@@ -48,6 +50,8 @@ check('the ad note is gone entirely',
   allText(card).indexOf('Informed Delivery ad, not a piece of mail') === -1);
 check('Mailpieces count is the visible count, not the parsed count',
   card.sections.some((s) => s.header === 'Mailpieces (2)'));
+check('subtitle count is the visible count, not the parsed count',
+  card.header.subtitle === '2 mailpieces • 0 packages');
 
 // A digest with only ads shows no mailpieces at all.
 const adsOnly = {
@@ -61,6 +65,8 @@ const adsOnly = {
 const adsOnlyCard = h.buildDigestCard_(adsOnly, { messageId: 'msg-2', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
 check('ads-only digest shows no mailpieces',
   allText(adsOnlyCard).indexOf('No mailpieces in this digest.') !== -1);
+check('ads-only subtitle says 0 mailpieces',
+  adsOnlyCard.header.subtitle === '0 mailpieces • 0 packages');
 check('ads-only digest has no Opt out buttons',
   !allWidgets(adsOnlyCard).some((w) => w.kind === 'textButton' && w.onClickAction &&
     w.onClickAction.functionName === 'handleOptOutClick'));

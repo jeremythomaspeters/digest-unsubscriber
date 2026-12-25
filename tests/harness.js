@@ -334,6 +334,8 @@ module.exports = {
   formatMailingAddress_,
   buildHomepageCard_,
   buildLookupCard_,
+  buildMailingAddressCard_,
   handleOpenRegistriesCard,
   handleOpenLookupCard,
+  handleOpenMailingAddressCard,
 };
