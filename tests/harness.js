@@ -307,7 +307,6 @@ module.exports = {
   buildSenderOptOutCard_,
   buildUnnamedSenderCard_,
   handleSetSenderNameAndContinue,
-  handleOcrScanClick,
   handleOptOutClick,
   handleFindCompanyEmailClick,
   buildOptOutEmailBody_,
