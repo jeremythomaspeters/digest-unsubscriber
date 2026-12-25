@@ -49,8 +49,9 @@ const promptSent = JSON.parse(stubs.urlFetchOptions[0].payload).contents[0].part
 check('lookup prompt accepts a general contact email when no opt-out email is published',
   promptSent.indexOf('best published general contact email') !== -1 &&
   promptSent.indexOf('broker/employer') !== -1);
-check('lookup prompt tells Gemini to check broker/employer contact sheets, including PDFs',
-  promptSent.indexOf('contact sheet') !== -1 && promptSent.indexOf('PDF') !== -1);
+check('lookup prompt rejects an email-preferences page as the opt-out page',
+  promptSent.indexOf('managing email preferences') !== -1 &&
+  promptSent.indexOf('set optOutPageUrl to null') !== -1);
 check('fresh lookup makes no fetch to the source or opt-out page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
 check('fresh found result is cached', h.getLookupCache_('acme') !== null &&
@@ -198,7 +199,7 @@ r = h.lookupCompanyEmail_('Wissahickon Valley Public Library', '650 Skippack Pik
 check('second pass finds the general contact email the first pass missed',
   r.status === 'found' && r.email === 'questions@wvpl.org' &&
   r.sourceUrl === 'https://www.wvpl.org/about-us/terms');
-check('second pass runs only when the first pass found nothing', stubs.geminiCalls === 2);
+check('second pass runs when the first pass found no email', stubs.geminiCalls === 2);
 check('second-pass found result is cached',
   h.getLookupCache_('wissahickon valley public library') !== null);
 const secondPassPrompts = stubs.urlFetchOptions
@@ -231,5 +232,35 @@ stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/conta
 stubs.geminiCalls = 0;
 r = h.lookupCompanyEmail_('Acme', '');
 check('first pass found means no second pass', r.status === 'found' && stubs.geminiCalls === 1);
+
+// A first-pass opt-out page no longer ends the email search: Capital One
+// returned its manage-email-preferences page and the lookup never even
+// tried to find an email. The second pass runs on page-only too.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = (prompt) => {
+  if (prompt.indexOf('Find the general contact email') !== -1) {
+    return { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact' };
+  }
+  return { email: '', sourceUrl: '', optOutPageUrl: 'https://acme.com/opt-out' };
+};
+stubs.geminiGroundingUrls = ['https://acme.com/contact', 'https://acme.com/opt-out'];
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Acme', '');
+check('page-only first pass still runs the second pass',
+  r.status === 'found' && r.email === 'help@acme.com' && stubs.geminiCalls === 2);
+check('page-only second-pass find keeps the first-pass opt-out page',
+  r.status === 'found' && r.pageUrl === 'https://acme.com/opt-out');
+stubs.geminiGroundingUrls = [];
+
+// Page-only first pass with an empty second pass stays page-only.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = (prompt) => {
+  if (prompt.indexOf('Find the general contact email') !== -1) return null;
+  return { email: '', sourceUrl: '', optOutPageUrl: 'https://acme.com/opt-out' };
+};
+stubs.geminiCalls = 0;
+r = h.lookupCompanyEmail_('Acme', '');
+check('page-only with an empty second pass stays page_only',
+  r.status === 'page_only' && r.pageUrl === 'https://acme.com/opt-out' && stubs.geminiCalls === 2);
 
 finish('lookup is search-only (option B)');

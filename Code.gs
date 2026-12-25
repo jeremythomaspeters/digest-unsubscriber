@@ -1045,27 +1045,27 @@ function lookupCompanyEmail_(senderName, returnAddress) {
     return result;
   }
 
-  if (candidate && candidate.pageUrl) {
-    return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
-  }
-
-  // First pass found nothing at all (no email, no opt-out page): try
-  // once more with a differently framed search. The opt-out framing can
-  // miss a plain published contact email — e.g. questions@wvpl.org on a
-  // library's terms page. The second pass asks only for the company's
-  // general contact email, so its search looks at contact and terms
-  // pages instead of opt-out pages.
+  // No email yet — whether the first pass found an opt-out page or
+  // nothing at all, the email search has not succeeded, so the second
+  // pass runs. A first-pass opt-out page used to short-circuit it:
+  // Capital One returned its manage-email-preferences page and the
+  // lookup never even tried to find an email.
   try {
     const general = findGeneralContactEmailViaGemini_(apiKey, senderName);
     if (general && general.email && general.sourceUrl) {
-      const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: '', message: '', cached: false };
+      const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: (candidate && candidate.pageUrl) || '', message: '', cached: false };
       if (key) setLookupCache_(key, result);
       return result;
     }
   } catch (err) {
-    // A failed second pass is still "not found": the card shows the
-    // registries note, not an error.
+    // A failed second pass keeps whatever the first pass found: the
+    // card shows the opt-out page if there is one, else the registries
+    // note — not an error.
     Logger.log('General contact lookup failed: ' + err);
+  }
+
+  if (candidate && candidate.pageUrl) {
+    return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
   }
 
   return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
@@ -1128,7 +1128,9 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
     '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
     'If no email is published anywhere, set email to null and say so — never invent an address. ' +
-    'The opt-out page is for physical mail only, not unsubscribing from emails.';
+    'The opt-out page is for physical mail only, not unsubscribing from emails. ' +
+    'If the only opt-out page you find is for managing email preferences or unsubscribing from emails, ' +
+    'set optOutPageUrl to null — that is not a physical-mail opt-out page.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -2023,7 +2025,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   cardBuilder.addSection(CardService.newCardSection().addWidget(
     CardService.newTextParagraph().setText(
       'Email lookup failed: ' + escapeHtml_(result.message || 'unknown error') +
-      ' If this mentions permissions, the project may need re-authorizing with the new scope. You can still enter an email yourself below.'
+      ' If this mentions permissions, the project may need re-authorizing with the new scope.'
     )
   ));
   return result;
