@@ -1677,9 +1677,13 @@ function buildDigestCard_(digestData, messageMeta) {
         .setSubtitle(subtitle)
     );
 
-  // Mailpieces section
-  const mailSection = CardService.newCardSection()
-    .setHeader('Mailpieces (' + visibleMailpieces.length + ')');
+  // Mailpieces section — no header: the count lives only in the card
+  // subtitle above ("N mailpieces"), not in a "Mailpieces (N)" header.
+  // No kind label either, and no scan filename: a piece shows its
+  // sender name only when it has a real one. An unnamed scan shows just
+  // its image and the Opt out button — no "Real Envelope Scan
+  // (1022494624-036.jpg)" line and no "Envelope Scan #N" heading.
+  const mailSection = CardService.newCardSection();
 
   if (visibleMailpieces.length === 0) {
     mailSection.addWidget(
@@ -1693,21 +1697,16 @@ function buildDigestCard_(digestData, messageMeta) {
         mailSection.addWidget(CardService.newDivider());
       }
 
-      const kindLabel = piece.isRealScan ? 'Real Envelope Scan' : 'Advertiser Campaign';
-      const titleLine = '<b>' + escapeHtml_(piece.senderName) + '</b>';
-      let subtitleLine = kindLabel;
-      if (piece.isRealScan && piece.scanFilename) {
-        subtitleLine += ' (' + escapeHtml_(piece.scanFilename) + ')';
-      } else if (!piece.isRealScan) {
-        subtitleLine += ' (advertiser art dropped)';
+      const hasRealName = piece.senderName &&
+        !/^Envelope Scan #/i.test(piece.senderName) &&
+        piece.senderName !== 'Advertiser Campaign';
+      if (hasRealName) {
+        mailSection.addWidget(
+          CardService.newDecoratedText()
+            .setText('<b>' + escapeHtml_(piece.senderName) + '</b>')
+            .setWrapText(true)
+        );
       }
-
-      mailSection.addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel(subtitleLine)
-          .setText(titleLine)
-          .setWrapText(true)
-      );
 
       // Show real scan image only when it is a real scan and bytes are available
       if (piece.isRealScan && piece.imageDataUrl) {
@@ -1719,7 +1718,7 @@ function buildDigestCard_(digestData, messageMeta) {
       } else if (piece.isRealScan && !piece.imageDataUrl) {
         mailSection.addWidget(
           CardService.newTextParagraph().setText(
-            '<i>Real scan detected (' + escapeHtml_(piece.scanFilename || 'image') + '), no inline image attachment loaded.</i>'
+            '<i>Real scan detected, no inline image attachment loaded.</i>'
           )
         );
       }

@@ -47,8 +47,8 @@ check('USPS Postal Store sender title is not rendered',
   !titles.some((t) => t.indexOf('USPS Postal Store</b>') !== -1));
 check('the ad note is gone entirely',
   allText(card).indexOf('Informed Delivery ad, not a piece of mail') === -1);
-check('Mailpieces count is the visible count, not the parsed count',
-  card.sections.some((s) => s.header === 'Mailpieces (2)'));
+check('no Mailpieces (N) header: the count lives only in the subtitle',
+  !card.sections.some((s) => (s.header || '').indexOf('Mailpieces') === 0));
 check('subtitle count is the visible count, not the parsed count',
   card.header.subtitle === '2 mailpieces');
 
