@@ -1233,8 +1233,9 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
     (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') +
     ' to contact about stopping its physical mail. ' +
     'Prefer an opt-out, privacy, or customer-service email. If the company publishes no opt-out email, ' +
-    'return its best published general contact email instead — a privacy, customer-service, or ' +
-    'broker/employer contact address is acceptable. ' +
+    'return its best published general contact email instead — check the company\'s contact page and any ' +
+    'broker/employer or provider contact page; an address published there is acceptable even if it is ' +
+    'meant for brokers, employers, or providers rather than members. ' +
     'Reply with JSON only: {"email": "the email address or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
     '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
