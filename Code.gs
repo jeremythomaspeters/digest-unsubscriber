@@ -82,7 +82,7 @@ const KNOWN_SENDER_DIRECTORY = [
     displayName: 'OptOutPrescreen (Credit Bureaus)',
     email: '',
     webUrl: 'https://www.optoutprescreen.com/',
-    mailingAddress: 'OptOutPrescreen.com\nPhone: 1-888-567-8688 (5-year online/phone; permanent via signed mail-in form)',
+    mailingAddress: 'OptOutPrescreen.com (opt out online for 5 years)',
     notes: 'Covers prescreened credit and insurance offers from Equifax, Experian, Innovis, and TransUnion.'
   },
   {
@@ -92,7 +92,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.dmachoice.org/',
     mailingAddress: 'DMAchoice\nConsumer Preferences\nP.O. Box 900\nCos Cob, CT 06807',
-    notes: 'Register at DMAchoice.org (10 years, nominal fee) or mail the form to the address above. Do NOT email opt-outs: ethics@ana.net is the ANA ethics-complaints inbox, not a registration channel.'
+    notes: 'Register at DMAchoice.org (10 years, nominal fee). Do NOT email opt-outs: ethics@ana.net is the ANA ethics-complaints inbox, not a registration channel.'
   },
   {
     aliases: ['catalogchoice', 'catalog choice', 'story of stuff'],
@@ -128,7 +128,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.valpak.com/remove-address',
     mailingAddress: 'Valpak Coupons Mailing List Opt-Out\n8605 Largo Lakes Dr.\nLargo, FL 33773',
-    notes: 'Valpak uses a web removal form (valpak.com/remove-address) or phone (1-800-237-6266). Note: Current Resident mail cannot always be opted out.'
+    notes: 'Valpak uses a web removal form (valpak.com/remove-address). Note: Current Resident mail cannot always be opted out.'
   },
   {
     aliases: ['save', 'save.com', 'valassis', 'retailmenot everyday', 'redplum'],
@@ -137,7 +137,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.save.com/delivery-options',
     mailingAddress: 'Valassis Direct Mail / Save.com Opt-Out\n19975 Victor Parkway\nLivonia, MI 48152',
-    notes: 'Use save.com/delivery-options or call 1-800-345-8048. Allow up to 6 weeks; the opt-out lasts 5 years, then must be renewed. (The old /mailing/delivery-options URL is dead.)'
+    notes: 'Use save.com/delivery-options. Allow up to 6 weeks; the opt-out lasts 5 years, then must be renewed. (The old /mailing/delivery-options URL is dead.)'
   },
   {
     aliases: ['spectrum', 'charter communications'],
@@ -151,7 +151,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.spectrum.com/policies/your-privacy-rights-opt-out.html',
     mailingAddress: 'Charter Communications / Spectrum Privacy Opt-Out\n400 Washington Blvd.\nStamford, CT 06902',
-    notes: 'Use Spectrum’s Do Not Mail privacy form or call 1-833-845-3726. Allow up to 60 days.'
+    notes: 'Use Spectrum’s Do Not Mail privacy form. Allow up to 60 days.'
   },
   {
     aliases: ['giant food stores', 'giant food', 'giant', 'the giant company'],
@@ -160,7 +160,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://giantfoodstores.com/privacy-center',
     mailingAddress: 'The GIANT Company\n1149 Harrisburg Pike\nCarlisle, PA 17013',
-    notes: 'No published opt-out email: info@giantfoodstores.com bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026) — Giant\'s server does not accept mail to it. The official opt-out route is the Privacy Center form or 1-888-814-4268. Allow up to 3 months.'
+    notes: 'No published opt-out email: info@giantfoodstores.com bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026) — Giant\'s server does not accept mail to it. The official opt-out route is the Privacy Center form. Allow up to 3 months.'
   },
   {
     aliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
@@ -178,7 +178,7 @@ const KNOWN_SENDER_DIRECTORY = [
     email: '',
     webUrl: 'https://www.optoutprescreen.com/',
     mailingAddress: 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001',
-    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com or 1-888-567-8688 (the credit bureaus\' opt-out, 5 years online or permanent by mail). Direct postal-marketing opt-out: call Capital One at 1-888-817-2970. Return address read from the Dec 18, 2026 envelope scan.'
+    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com (5 years online). Return address read from the Dec 18, 2026 envelope scan.'
   }
 ];
 
@@ -1964,7 +1964,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   if (result.status === 'not_found') {
     cardBuilder.addSection(CardService.newCardSection().addWidget(
       CardService.newTextParagraph().setText(
-        'No published contact email was found for this company. Many companies only offer a web form or a phone number — check the return address on the envelope.'
+        'No published contact email or web opt-out page was found for this company. Try one of the national registries in the add-on\'s ⋮ menu.'
       )
     ));
     return result;
@@ -1983,7 +1983,8 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 /**
  * Builds the per-sender opt-out card:
  * - When a known email contact exists: lets user create a Gmail draft (never sent silently).
- * - When no email contact exists: shows the return address (from envelope/directory)
+ * - When no email contact exists: shows the return address (from envelope/directory,
+ *   used only to identify the company while searching the web for an opt-out page)
  *   and lets you enter a company email to draft to.
  *
  * @param {Object} params
@@ -2099,7 +2100,7 @@ function buildSenderOptOutCard_(params) {
     card.addSection(emailSection);
   } else {
     const mailSection = CardService.newCardSection()
-      .setHeader('No Known Email Contact — Use Return Address');
+      .setHeader('No Known Email Contact');
 
     if (known && known.notes) {
       mailSection.addWidget(
@@ -2122,6 +2123,11 @@ function buildSenderOptOutCard_(params) {
           .setTopLabel('Return / Mailing Address')
           .setText(escapeHtml_(displayReturnAddress))
           .setWrapText(true)
+      );
+      mailSection.addWidget(
+        CardService.newTextParagraph().setText(
+          '<i>The address above is only used to identify the company while searching the web for an opt-out page.</i>'
+        )
       );
     } else {
       mailSection.addWidget(

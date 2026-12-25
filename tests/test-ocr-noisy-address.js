@@ -58,6 +58,6 @@ const card = h.handleOptOutClick({
 const text = allText(card);
 check('opt-out card shows the OCR address', text.indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
 check('opt-out card does not say the address was not found', text.indexOf('Not found in the digest text') === -1);
-check('opt-out card uses the OCR-matched sender name', text.indexOf('Capital One') !== -1);
+check('opt-out card uses the OCR-matched sender name', card.header && card.header.title === 'Opt Out: Capital One');
 
 finish('noisy OCR return address');
