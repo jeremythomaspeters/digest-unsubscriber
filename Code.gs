@@ -44,12 +44,12 @@ const REGISTRIES = [
   {
     name: 'DMAchoice.org',
     url: 'https://www.dmachoice.org/',
-    description: 'The ANA mail preference service (reduces prospect marketing mail; allow weeks to 90 days).'
+    description: 'The ANA mail preference service (reduces prospect marketing mail).'
   },
   {
     name: 'CatalogChoice.org',
     url: 'https://www.catalogchoice.org/',
-    description: 'Free, per-company catalog opt-outs (allow up to 90 days to take effect).'
+    description: 'Free, per-company catalog opt-outs.'
   },
   {
     name: 'DirectMail.com',
@@ -1756,17 +1756,8 @@ function addRegistriesSection_(cardBuilder) {
   regSection.addWidget(
     CardService.newTextParagraph().setText(
       '<b>How mail opt-outs work:</b> There is no universal unsubscribe API and no federal do-not-mail registry. ' +
-      'Opt-outs work through the four national registries in the add-on\'s ⋮ menu or by contacting each sender directly. ' +
-      'Registry requests take weeks to take effect, catalog opt-outs take up to 90 days, and mail from a company you already do business with must go to that company directly.'
-    )
-  );
-
-  // The timing note used to sit at the bottom of every opt-out card;
-  // it lives here now, with the rest of how opt-outs work.
-  regSection.addWidget(
-    CardService.newTextParagraph().setText(
-      '<i>Timing note: Direct requests and registry removals typically take several weeks (catalogs up to 90 days) due to pre-printed mail runs. ' +
-      'If you are an active customer of this company, you must opt out with them directly.</i>'
+      'Opt-outs work through the four national registries below or by contacting each sender directly. ' +
+      'Removals typically take several weeks (catalogs up to 90 days) because mail runs are pre-printed, and mail from a company you already do business with must go to that company directly.'
     )
   );
 
