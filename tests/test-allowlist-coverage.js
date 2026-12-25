@@ -9,9 +9,13 @@
 //   page buttons) and every registry URL (the Registries card).
 //
 // The email lookup no longer fetches company pages (option B, Dec 24):
-// it is search-only, so no page fetch or result link needs allowlisting.
-// The whitelist covers only the two fixed endpoints the add-on fetches:
-// the Drive export endpoint (OCR read) and the Gemini API (lookup).
+// it is search-only. Its result pages are shown as links, and a lookup
+// can return any company's page, so openLinkUrlPrefixes carries the
+// match-all wildcard "*" alongside the directory's known pages — Google's
+// docs allow it when the functionality requires it, and warn it can
+// prolong the add-on review. The urlFetchWhitelist still covers only the
+// two fixed endpoints the add-on fetches: the Drive export endpoint
+// (OCR read) and the Gemini API (lookup).
 //
 // Run with: node tests/test-allowlist-coverage.js
 const fs = require('fs');
@@ -24,16 +28,18 @@ const manifest = JSON.parse(
 );
 
 // Google's matching rule: the URL is identical to the prefix, or a
-// child of it (starts with the prefix).
+// child of it (starts with the prefix). The match-all wildcard "*"
+// matches every URL.
 function covers(prefixes, url) {
-  return (prefixes || []).some((p) => url === p || url.indexOf(p) === 0);
+  return (prefixes || []).some((p) => p === '*' || url === p || url.indexOf(p) === 0);
 }
 
 // Google's prefix format rule: https://, a full domain, and a
 // non-empty path — 'https://www.google.com/' is valid,
-// 'https://www.google.com' is not.
+// 'https://www.google.com' is not. The match-all wildcard "*" is the
+// documented exception for matching all links.
 function validPrefix(p) {
-  return /^https:\/\/[^\/]+\//.test(p || '');
+  return p === '*' || /^https:\/\/[^\/]+\//.test(p || '');
 }
 
 const fetchList = manifest.urlFetchWhitelist || [];
@@ -77,5 +83,8 @@ check('every registry URL is covered by openLinkUrlPrefixes',
 
 check('every openLinkUrlPrefixes entry is a valid https:// prefix with a non-empty path',
   linkList.every(validPrefix));
+
+check('openLinkUrlPrefixes includes the match-all wildcard for lookup-found pages',
+  linkList.indexOf('*') !== -1);
 
 finish('manifest allowlist coverage');

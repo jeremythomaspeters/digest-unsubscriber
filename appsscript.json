@@ -48,7 +48,8 @@
         "https://www.spectrum.com/",
         "https://www.directmail.com/mail_preference/",
         "https://giantfoodstores.com/",
-        "https://amblerambulance.org/"
+        "https://amblerambulance.org/",
+        "*"
       ]
     },
     "gmail": {

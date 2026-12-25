@@ -160,6 +160,7 @@ global.CacheService = {
 // --- UrlFetchApp stub (per-URL responses + Gemini reply) ---
 const urlPages = new Map(); // url -> { code, text }
 let geminiReply = null; // { email, sourceUrl, optOutPageUrl } or null (no candidate)
+let geminiGroundingUrls = []; // URLs Google Search cited for the reply
 let geminiCalls = 0;
 const urlFetchCalls = [];
 const urlFetchOptions = [];
@@ -175,7 +176,7 @@ global.UrlFetchApp = {
       return {
         getResponseCode: () => 200,
         getContentText: () => JSON.stringify({
-          candidates: [{ content: { parts: [{ text }] }, groundingMetadata: { groundingChunks: [] } }],
+          candidates: [{ content: { parts: [{ text }] }, groundingMetadata: { groundingChunks: geminiGroundingUrls.map((u) => ({ web: { uri: u } })) } }],
         }),
       };
     }
@@ -274,6 +275,8 @@ module.exports = {
     urlFetchOptions,
     get geminiReply() { return geminiReply; },
     set geminiReply(v) { geminiReply = v; },
+    get geminiGroundingUrls() { return geminiGroundingUrls; },
+    set geminiGroundingUrls(v) { geminiGroundingUrls = v; },
     get geminiCalls() { return geminiCalls; },
     set geminiCalls(v) { geminiCalls = v; },
     get ocrText() { return ocrText; },
