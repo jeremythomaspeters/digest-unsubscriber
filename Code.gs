@@ -309,6 +309,24 @@ function runSampleDigestTest() {
 }
 
 /**
+ * True when the text is a bare tracking number, not a sender name: only
+ * digits (spaces and dashes ignored), at least 10 of them. An outbound
+ * package block in the digest carries a "FROM:" line followed by the
+ * tracking-number link, so without this the fallback FROM regex would
+ * read the number as a sender and the package would show up as a
+ * mailpiece. A real sender name is never a bare run of digits; and if a
+ * real mailpiece ever did lose its name this way, its scan image still
+ * creates the piece (as an unnamed scan), so nothing real is lost.
+ *
+ * @param {string} text
+ * @return {boolean}
+ */
+function looksLikeTrackingNumber_(text) {
+  const digits = String(text || '').replace(/[\s-]/g, '');
+  return /^\d{10,}$/.test(digits);
+}
+
+/**
  * Core deterministic parser for USPS Informed Delivery digest HTML.
  *
  * Rules:
@@ -339,8 +357,10 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
 
   // Packages are not tracked at all: no count, no tracking numbers, no
   // Packages section. The shipper/tracking HTML in a digest is ignored —
-  // it carries no FROM headings or mailpiece images, so the whole
-  // cleaned HTML is the mailpiece section.
+  // except for one trap: an outbound package block carries a "FROM:"
+  // line followed by the tracking-number link, which the fallback FROM
+  // regex below would read as a sender name. That is guarded by
+  // looksLikeTrackingNumber_ instead of by bounding the mail section.
   const mailHtml = cleanedHtml;
 
   // 3. Collect anchor tokens in document order: FROM headings and mailpiece images
@@ -371,7 +391,7 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
     });
     if (nearExisting) continue;
     const senderText = normalizeWhitespace_(decodeHtmlEntities_(match[1]));
-    if (senderText && !/^from:?$/i.test(senderText)) {
+    if (senderText && !/^from:?$/i.test(senderText) && !looksLikeTrackingNumber_(senderText)) {
       tokens.push({
         kind: 'from',
         index: match.index,
