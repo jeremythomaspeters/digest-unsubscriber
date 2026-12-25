@@ -70,11 +70,15 @@ anywhere, shared with anyone, or stored outside your account.
 
 ## Optional scan OCR
 
-When you tap "Read return address from scan" on a real envelope scan, the
-envelope image is uploaded to your own Google Drive as a temporary Google
-Doc, read as text, and then deleted. The OCR text and any address found in
-it are shown to you on a card so you can check them before trusting them.
-The image is never sent to any third-party service.
+When you tap Opt out on a real envelope scan with no return address in
+the digest text, the add-on first reads the address off the envelope
+image: the image is uploaded to your own Google Drive as a temporary
+Google Doc, read as text, and then deleted. The address found is shown
+to you on the opt-out card so you can check it before trusting it, and
+the OCR text is matched against the built-in known-sender directory to
+name the sender when the digest did not. The image is never sent to any
+third-party service. If the scan cannot be read, the opt-out card says
+so instead of silently opening without an address.
 
 ## Optional email lookup
 

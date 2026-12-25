@@ -39,7 +39,8 @@ check('clean address still works through the direct pattern',
 check('pure background print finds no address',
   h.extractReturnAddressFromOcrText_('CONGRATS!\nCONGRATS!\nCONGRATS!\n') === '');
 
-// End to end: the OCR card shows the address instead of "No address pattern found".
+// End to end: tapping Opt out runs the OCR, and the opt-out card shows
+// the address instead of "No address pattern found".
 function fakeDigestMessage() {
   return {
     getAttachments: () => [
@@ -49,11 +50,14 @@ function fakeDigestMessage() {
 }
 stubs.fakeMessage = fakeDigestMessage();
 stubs.ocrText = NOISY_SCAN;
-const card = h.handleOcrScanClick({
-  parameters: { messageId: 'msg-noisy-1', scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1' },
+stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+const card = h.handleOptOutClick({
+  parameters: { messageId: 'msg-noisy-1', scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1', hasExplicitSender: 'false', isRealScan: 'true' },
 }).navigation.pushed;
 const text = allText(card);
-check('OCR card shows the address found', text.indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
-check('OCR card does not say no address pattern found', text.indexOf('No address pattern found') === -1);
+check('opt-out card shows the OCR address', text.indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
+check('opt-out card does not say the address was not found', text.indexOf('Not found in the digest text') === -1);
+check('opt-out card uses the OCR-matched sender name', text.indexOf('Capital One') !== -1);
 
 finish('noisy OCR return address');

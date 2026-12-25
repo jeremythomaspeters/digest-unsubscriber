@@ -1,10 +1,11 @@
 // Fixes 4 & 5 — the junk-mail check runs on OCR text, and OCR results
 // live in CacheService (6-hour expiry) instead of UserProperties
-// indefinitely.
+// indefinitely. OCR runs inside the Opt out tap, so these checks drive
+// handleOptOutClick and read the opt-out card.
 //
 // Run with: node tests/test-fix4-5-ocr-cache-junk.js
 const h = require('./harness');
-const { check, finish, allWidgets, allText, findButton, stubs } = h;
+const { check, finish, allText, stubs } = h;
 
 function fakeDigestMessage() {
   return {
@@ -15,35 +16,34 @@ function fakeDigestMessage() {
   };
 }
 stubs.fakeMessage = fakeDigestMessage();
+stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
 
-function ocrCard(ocrText, scanFilename) {
+function optOutCard(ocrText, scanFilename) {
   stubs.ocrText = ocrText;
   stubs.driveCreateCalls = 0;
-  return h.handleOcrScanClick({
-    parameters: { messageId: 'msg-1', scanFilename: scanFilename || '778899001122-058.jpg', senderName: 'Envelope Scan #2' },
+  return h.handleOptOutClick({
+    parameters: { messageId: 'msg-1', scanFilename: scanFilename || '778899001122-058.jpg', senderName: 'Envelope Scan #2', hasExplicitSender: 'false', isRealScan: 'true' },
   }).navigation.pushed;
 }
 
 // Fix 4: "or Current Resident" and PRST STD printed on the envelope are
-// caught by the junk check on the OCR text.
-let card = ocrCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773\nor Current Resident\nPRST STD');
+// caught by the junk check on the OCR text, and the opt-out card warns
+// about the Current Resident mail.
+let card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773\nor Current Resident\nPRST STD');
 let text = allText(card);
-check('OCR card badges JUNK for Current Resident + PRST STD', text.indexOf('JUNK') !== -1);
-check('OCR card names the Current Resident reason', text.indexOf('or Current Resident') !== -1);
-check('OCR card still offers the Valpak match', text.indexOf('Valpak') !== -1);
+check('opt-out card warns about Current Resident mail from the OCR text', text.indexOf('or Current Resident') !== -1);
+check('opt-out card still offers the Valpak match', text.indexOf('Valpak') !== -1);
 
-card = ocrCard('First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nPRESORTED FIRST-CLASS', '998877665544-012.jpg');
+card = optOutCard('First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nPRESORTED FIRST-CLASS', '998877665544-012.jpg');
 text = allText(card);
-check('OCR card does not badge Presorted First-Class as junk', text.indexOf('JUNK') === -1);
+check('opt-out card does not warn for Presorted First-Class', text.indexOf('or Current Resident') === -1);
 
 // The OCR return address carries into the opt-out flow.
-card = ocrCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773');
-const optOutBtn = findButton(card, 'handleOptOutClick');
-check('OCR card offers Opt Out Using This Return Address', !!optOutBtn);
-check('opt-out carries the OCR return address',
-  optOutBtn && optOutBtn.onClickAction.parameters.returnAddress.indexOf('8605 Largo Lakes Dr') !== -1);
-check('opt-out from an OCR match uses the matched name',
-  optOutBtn && optOutBtn.onClickAction.parameters.senderName === 'Valpak');
+card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773');
+text = allText(card);
+check('opt-out card shows the OCR return address', text.indexOf('8605 Largo Lakes Dr') !== -1);
+check('opt-out from an OCR match uses the matched name', text.indexOf('Valpak') !== -1);
 
 // Fix 5: the OCR result is cached in CacheService with a 6-hour TTL,
 // not in UserProperties.

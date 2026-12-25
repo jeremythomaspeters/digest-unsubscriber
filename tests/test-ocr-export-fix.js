@@ -1,9 +1,10 @@
 // OCR export fix — Drive.Files.export fails in the Advanced Drive
 // service with "Export requires alt=media", so the OCR read now goes
 // through the Drive export endpoint with UrlFetchApp (see
-// readOcrDocText_). The error card's setup advice is also conditional
-// now: it only claims the Drive API is not enabled when the error
-// actually says so.
+// readOcrDocText_). The setup advice for a failed OCR is also
+// conditional now: it only claims the Drive API is not enabled when the
+// error actually says so. OCR runs inside the Opt out tap, so these
+// checks drive handleOptOutClick and read the opt-out card.
 //
 // Run with: node tests/test-ocr-export-fix.js
 const h = require('./harness');
@@ -22,9 +23,11 @@ stubs.fakeMessage = fakeDigestMessage();
 
 // A fresh messageId per case: ocrScanByFilename_ caches by messageId, so
 // reusing one would return the first case's cached result.
+stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
 function ocrCard(messageId) {
-  return h.handleOcrScanClick({
-    parameters: { messageId, scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1' },
+  return h.handleOptOutClick({
+    parameters: { messageId, scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1', hasExplicitSender: 'false', isRealScan: 'true' },
   }).navigation.pushed;
 }
 
@@ -36,8 +39,8 @@ stubs.ocrText = 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001\nApply by 
 stubs.urlPages.delete(EXPORT_URL);
 let card = ocrCard('msg-1');
 let text = allText(card);
-check('OCR tap returns the scan text via the export endpoint', text.indexOf('Capital One') !== -1);
-check('OCR tap shows the return address found', text.indexOf('P.O. Box 85149') !== -1);
+check('opt-out card uses the OCR-matched sender name', text.indexOf('Capital One') !== -1);
+check('opt-out card shows the OCR return address', text.indexOf('P.O. Box 85149') !== -1);
 
 const exportCall = stubs.urlFetchCalls.find((u) => u.indexOf('/export') !== -1);
 check('OCR read fetches the Drive export endpoint', !!exportCall);
@@ -55,7 +58,7 @@ check('failed export returns an error, not empty text', !!failed.error && failed
 check('failed export still removes the temp Doc', stubs.driveRemoveCalls === 1);
 stubs.urlPages.delete(EXPORT_URL);
 
-// Error card: an API-disabled error gets the enable-API advice...
+// Error note: an API-disabled error gets the enable-API advice...
 stubs.driveCreateError = 'GoogleJsonResponseException: API call to drive.files.create failed with error: Google Drive API has not been used in project 10422114137 before or it is disabled.';
 card = ocrCard('msg-3');
 text = allText(card);
@@ -66,7 +69,7 @@ stubs.driveCreateError = null;
 stubs.urlPages.set(EXPORT_URL, { code: 403, text: 'Export requires alt=media to download the exported content.' });
 card = ocrCard('msg-4');
 text = allText(card);
-check('export error is shown on the card', text.indexOf('Drive OCR failed') !== -1);
+check('export error is noted on the opt-out card', text.indexOf("Couldn't read the return address off the scan") !== -1);
 check('export error does not blame the Drive API setup', text.indexOf('Drive API is not enabled') === -1);
 stubs.urlPages.delete(EXPORT_URL);
 

@@ -23,7 +23,7 @@ no USPS systems, no outside server.
   envelope in the scan, instead of guessing from nearby text.
 - Do **not** OCR every scan when the digest opens. Drive conversion takes
   several seconds per image, and a Gmail add-on action can time out. OCR
-  one scan, only when Jeremy taps a button on that scan.
+  one scan, only when Jeremy taps Opt out on that scan.
 - Cache the result (see below), so reopening the same digest is instant.
 
 ## How it works (verified against Google's docs, Dec 16)
@@ -156,55 +156,50 @@ function ocrScanByFilename_(messageId, scanFilename) {
 }
 ```
 
-### Wiring (one button, only where the address is missing)
+### Wiring — folded into Opt out (Dec 24, 2026)
 
-In `buildDigestCard_`, after the scan-image widget, for a real scan with
-no `returnAddress` yet, add:
+There used to be a second button, "Read return address from scan", with
+its own handler showing the raw OCR text on a card. Jeremy asked for one
+choice instead, so the OCR now runs inside `handleOptOutClick`: for a
+real scan with no `returnAddress` yet, tapping Opt out first calls
+`ocrScanByFilename_` (cached for 6 hours) and opens the opt-out card
+with the address already filled in, and with the OCR-matched sender
+name when the digest named none. The Opt out button carries the scan
+filename so the handler can find the attachment:
 
 ```javascript
-mailSection.addWidget(
-  CardService.newTextButton()
-    .setText('Read return address from scan')
-    .setOnClickAction(
-      CardService.newAction()
-        .setFunctionName('handleOcrScanClick')
-        .setParameters({
-          senderName: String(piece.senderName),
-          scanFilename: String(piece.scanFilename || ''),
-          messageId: String(messageMeta.messageId || '')
-        })
-    )
-);
+// In buildDigestCard_, the Opt out button parameters include:
+scanFilename: String(piece.scanFilename || '')
 ```
 
-Handler — shows the OCR text and whatever address was found, so Jeremy
-checks it instead of the add-on trusting it:
-
 ```javascript
-function handleOcrScanClick(e) {
-  const accessToken = getGmailAccessToken_(e);
-  if (accessToken) {
-    GmailApp.setCurrentMessageAccessToken(accessToken);
+// In handleOptOutClick, before building the opt-out card:
+if (nextParams.isRealScan === 'true' && !nextParams.returnAddress &&
+    nextParams.messageId && nextParams.scanFilename) {
+  // ... set the Gmail access token, then:
+  const ocr = ocrScanByFilename_(nextParams.messageId, nextParams.scanFilename);
+  if (ocr.text) {
+    if (ocr.returnAddress) nextParams.returnAddress = ocr.returnAddress;
+    if (ocr.isJunk) { /* junk flags carry over */ }
+    if (nextParams.hasExplicitSender !== 'true' && ocr.matchedSender) {
+      nextParams.senderName = ocr.matchedSender;
+      nextParams.hasExplicitSender = 'true';
+      nextParams.senderFromOcr = 'true';
+    }
+  } else if (ocr.error) {
+    nextParams.ocrError = ocr.error; // noted on the opt-out card, below
   }
-
-  var params = (e && e.parameters) || {};
-  var result = ocrScanByFilename_(params.messageId, params.scanFilename);
-  var text = result.text
-    ? 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
-      (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
-                            : '\n\nNo address pattern found — check the text above.')
-    : 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
-  var card = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Scan OCR: ' + (params.senderName || 'Envelope')))
-    .addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(escapeHtml_(text).replace(/\n/g, '<br>'))
-    ))
-    .build();
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(card))
-    .build();
 }
 ```
+
+OCR is skipped when the digest already gave a return address — there is
+nothing left to read — and a failed OCR just means the card opens
+without the address, as before. The failure is not silent: the opt-out
+card shows "Couldn't read the return address off the scan" plus the
+error, and the setup advice is conditional — it only blames the Drive
+API setup when the error actually says the API is disabled or not
+enabled, and suggests re-authorizing for a permissions error. The old
+`handleOcrScanClick` handler and its OCR result card are deleted.
 
 ### appsscript.json changes (applied Dec 16, 2026)
 
@@ -223,11 +218,14 @@ function handleOcrScanClick(e) {
 ]
 ```
 
-### Privacy Policy — added to PRIVACY.md Dec 16, 2026
+### Privacy Policy — added to PRIVACY.md Dec 16, 2026; reworded Dec 24, 2026 for the Opt-out merge
 
-> Optional scan OCR: when you tap "Read return address from scan", the
-> envelope image is uploaded to your own Google Drive as a temporary
-> Google Doc, read as text, and then deleted. It is never sent to any
+> Optional scan OCR: when you tap Opt out on a real envelope scan with
+> no return address in the digest text, the add-on first reads the
+> address off the envelope image: the image is uploaded to your own
+> Google Drive as a temporary Google Doc, read as text, and then
+> deleted. The address found is shown to you on the opt-out card so you
+> can check it before trusting it. The image is never sent to any
 > third-party service.
 
 ## Test plan (before wiring it into the card)

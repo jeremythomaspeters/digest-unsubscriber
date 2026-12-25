@@ -1045,162 +1045,6 @@ function extractReturnAddressFromOcrText_(text) {
   return extractReturnAddress_('', text);
 }
 
-/**
- * Handler for the "Read return address from scan" button. Shows the OCR
- * text and whatever address was found, so the user checks it instead of
- * the add-on trusting it.
- *
- * @param {Object} e Apps Script event object.
- * @return {CardService.ActionResponse}
- */
-function handleOcrScanClick(e) {
-  const accessToken = getGmailAccessToken_(e);
-  if (accessToken) {
-    GmailApp.setCurrentMessageAccessToken(accessToken);
-  }
-
-  var params = (e && e.parameters) || {};
-  if (!params.messageId) {
-    // No message attached: this happens when the function is run directly
-    // from the editor's function dropdown, where there is no event object
-    // and no button parameters. ocrScanByFilename_ would throw the cryptic
-    // "Invalid argument: messageId" from getMessageById — say so plainly
-    // instead.
-    var noMessageCard = CardService.newCardBuilder()
-      .setHeader(CardService.newCardHeader().setTitle('Scan OCR'))
-      .addSection(CardService.newCardSection().addWidget(
-        CardService.newTextParagraph().setText(
-          'No digest message attached to this button. Open a real digest email in Gmail and tap "Read return address from scan" there — running this function directly from the editor has no message to read.'
-        )
-      ))
-      .build();
-    return CardService.newActionResponseBuilder()
-      .setNavigation(CardService.newNavigation().pushCard(noMessageCard))
-      .build();
-  }
-  var result = ocrScanByFilename_(params.messageId, params.scanFilename);
-  var text;
-  if (result.error) {
-    // The setup advice only applies when the error actually says the API
-    // is disabled or the authorization is stale. Other failures reach
-    // Google fine (the export call itself, for example), so claiming the
-    // API is not enabled would send Jeremy down the wrong path.
-    var advice = '';
-    if (/has not been used in project|is disabled|has not been enabled/i.test(result.error)) {
-      advice = '\n\nThe scan itself is probably fine — this usually means the Drive API is not enabled under Services in the Apps Script editor, or the project was not re-authorized after the drive.file scope was added. Enable it, re-authorize, and tap again.';
-    } else if (/not sufficient|insufficient|PERMISSION_DENIED|access denied/i.test(result.error)) {
-      advice = '\n\nThis looks like a stale authorization: run any function in the Apps Script editor and approve the prompt again, then tap again.';
-    }
-    text = 'Drive OCR failed: ' + result.error + advice;
-  } else if (result.text) {
-    text = 'OCR text from ' + params.scanFilename + ':\n\n' + result.text +
-      (result.returnAddress ? '\n\nAddress found: ' + result.returnAddress
-                            : '\n\nNo address pattern found — check the text above.');
-  } else {
-    text = 'OCR returned no text for this scan. The image may be too dark, angled, or low-resolution.';
-  }
-  var cardBuilder = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Scan OCR: ' + (params.senderName || 'Envelope')))
-    .addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(escapeHtml_(text).replace(/\n/g, '<br>'))
-    ));
-
-  // The junk-mail check runs on the OCR text too: "or Current Resident"
-  // and PRST STD are printed on the envelope, and the digest HTML may
-  // not have mentioned them.
-  if (result.text && result.isJunk) {
-    let junkText = '<font color="#D93025"><b>JUNK</b></font> — ' +
-      escapeHtml_((result.junkReasons || []).join('; ')) + '.';
-    if (result.isCurrentResident) {
-      junkText += ' <i>Note: Mail addressed to "or Current Resident" cannot be opted out of.</i>';
-    } else {
-      junkText += ' <i>Bulk Marketing Mail (PRST STD). Note: "or Current Resident" mail cannot be opted out of.</i>';
-    }
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextParagraph().setText(junkText)
-    ));
-  }
-
-  // Match the OCR text against the known-sender directory, so a scan whose
-  // sender the digest never names can still offer a known opt-out contact.
-  // Distinctive aliases only: OCR text is free-form envelope copy, and a
-  // generic alias would match unrelated words. Shown as a suggestion —
-  // the user checks the match before using it.
-  var known = result.text ? lookupKnownSender_(result.text, true) : null;
-  if (known) {
-    var profile = getUserProfile_();
-    var matchSection = CardService.newCardSection()
-      .setHeader('Matched Sender — check this is right')
-      .addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel(known.displayName)
-          .setText(known.email || 'No known email — use the opt-out page below.')
-          .setWrapText(true)
-      );
-    if (known.notes) {
-      matchSection.addWidget(
-        CardService.newTextParagraph().setText('<i>' + escapeHtml_(known.notes) + '</i>')
-      );
-    }
-    if (known.email) {
-      matchSection.addWidget(
-        CardService.newTextButton()
-          .setText('Create Opt-Out Email Draft')
-          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-          .setComposeAction(
-            CardService.newAction()
-              .setFunctionName('handleCreateOptOutDraft')
-              .setParameters({
-                recipient: known.email,
-                senderName: known.displayName,
-                userName: profile.name,
-                userAddress: profile.address
-              }),
-            CardService.ComposedEmailType.STANDALONE_DRAFT
-          )
-      );
-    }
-    if (known.webUrl) {
-      matchSection.addWidget(
-        CardService.newTextButton()
-          .setText('Open ' + known.displayName + ' Opt-Out Page')
-          .setOpenLink(CardService.newOpenLink().setUrl(known.webUrl))
-      );
-    }
-    cardBuilder.addSection(matchSection);
-  }
-
-  // Carry the OCR return address into the opt-out flow: it opens the
-  // opt-out card with this address already filled in. When the scan had
-  // no confirmed sender match, that card asks for the company name first
-  // instead of using "Envelope Scan #N".
-  if (result.text && result.returnAddress) {
-    cardBuilder.addSection(CardService.newCardSection().addWidget(
-      CardService.newTextButton()
-        .setText('Opt Out Using This Return Address')
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-        .setOnClickAction(
-          CardService.newAction()
-            .setFunctionName('handleOptOutClick')
-            .setParameters({
-              senderName: known ? known.displayName : '',
-              hasExplicitSender: known ? 'true' : 'false',
-              returnAddress: result.returnAddress,
-              isJunk: result.isJunk ? 'true' : 'false',
-              isCurrentResident: result.isCurrentResident ? 'true' : 'false',
-              isRealScan: 'true',
-              messageId: String(params.messageId || ''),
-              scanFilename: String(params.scanFilename || '')
-            })
-        )
-    ));
-  }
-
-  var card = cardBuilder.build();
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(card))
-    .build();
-}
 
 /* ==========================================================================
  * EMAIL LOOKUP (GEMINI + VERIFICATION)
@@ -1795,24 +1639,6 @@ function buildDigestCard_(digestData, messageMeta) {
         );
       }
 
-      // On-demand OCR: read the return address off the envelope scan
-      // when the digest text did not provide one.
-      if (piece.isRealScan && !piece.returnAddress) {
-        mailSection.addWidget(
-          CardService.newTextButton()
-            .setText('Read return address from scan')
-            .setOnClickAction(
-              CardService.newAction()
-                .setFunctionName('handleOcrScanClick')
-                .setParameters({
-                  senderName: String(piece.senderName),
-                  scanFilename: String(piece.scanFilename || ''),
-                  messageId: String(messageMeta.messageId || '')
-                })
-            )
-        );
-      }
-
       // Junk badge & explanation
       if (piece.isJunk) {
         let junkText = '<font color="#D93025"><b>JUNK</b></font> — ' +
@@ -1831,6 +1657,11 @@ function buildDigestCard_(digestData, messageMeta) {
       // Service holiday-safety ad): there is no sender to opt out from,
       // and the only way to stop these ads is to unsubscribe from
       // Informed Delivery.
+      //
+      // One tap does it all: for a real envelope scan with no return
+      // address yet, tapping Opt out first reads the address off the
+      // scan (Drive OCR) — see handleOptOutClick — instead of offering
+      // a second button for it.
       if (piece.senderName === 'Advertiser Campaign' || isUspsHouseSender_(piece.senderName)) {
         mailSection.addWidget(
           CardService.newTextParagraph().setText(
@@ -1846,7 +1677,10 @@ function buildDigestCard_(digestData, messageMeta) {
           isJunk: piece.isJunk ? 'true' : 'false',
           isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
           isRealScan: piece.isRealScan ? 'true' : 'false',
-          messageId: String(messageMeta.messageId || '')
+          messageId: String(messageMeta.messageId || ''),
+          // Carried so Opt out can read the return address off the scan
+          // itself when the digest gave none — no second button for it.
+          scanFilename: String(piece.scanFilename || '')
         };
 
         mailSection.addWidget(
@@ -2017,7 +1851,8 @@ function buildAddressFormCard_(params) {
               isCurrentResident: String(params.isCurrentResident || 'false'),
               isRealScan: String(params.isRealScan || 'false'),
               messageId: String(params.messageId || ''),
-              scanFilename: String(params.scanFilename || '')
+              scanFilename: String(params.scanFilename || ''),
+              ocrError: String(params.ocrError || '')
             })
         )
     );
@@ -2058,6 +1893,10 @@ function buildUnnamedSenderCard_(params) {
         .setSubtitle('Company name needed first')
     );
 
+  // The scan OCR failed when Opt out was tapped: say so on the card,
+  // with the setup advice, instead of silently opening without an address.
+  addOcrErrorNote_(card, params);
+
   const section = CardService.newCardSection()
     .addWidget(
       CardService.newTextParagraph().setText(
@@ -2095,7 +1934,8 @@ function buildUnnamedSenderCard_(params) {
               isCurrentResident: String(params.isCurrentResident || 'false'),
               isRealScan: String(params.isRealScan || 'false'),
               messageId: String(params.messageId || ''),
-              scanFilename: String(params.scanFilename || '')
+              scanFilename: String(params.scanFilename || ''),
+              ocrError: String(params.ocrError || '')
             })
         )
     );
@@ -2150,6 +1990,10 @@ function buildSenderOptOutCard_(params) {
       )
     );
   }
+
+  // The scan OCR failed when Opt out was tapped: say so on the card,
+  // with the setup advice, instead of silently opening without an address.
+  addOcrErrorNote_(card, params);
 
   if (params.isCurrentResident === 'true') {
     card.addSection(
@@ -2314,13 +2158,96 @@ function buildSenderOptOutCard_(params) {
  * ACTION HANDLERS
  * ========================================================================== */
 
+// Setup advice for a failed scan OCR, shown on the opt-out card. It only
+// blames the Drive API setup when the error actually says so — other
+// failures reach Google fine, so claiming the API is not enabled would
+// send Jeremy down the wrong path.
+function ocrErrorAdvice_(error) {
+  const err = String(error || '');
+  if (/has not been used in project|is disabled|has not been enabled/i.test(err)) {
+    return ' The scan itself is probably fine — this usually means the Drive API is not enabled under Services in the Apps Script editor, or the project was not re-authorized after the drive.file scope was added. Enable it, re-authorize, and tap Opt out again.';
+  }
+  if (/not sufficient|insufficient|PERMISSION_DENIED|access denied/i.test(err)) {
+    return ' This looks like a stale authorization: run any function in the Apps Script editor and approve the prompt again, then tap Opt out again.';
+  }
+  return '';
+}
+
+// Adds a short note to an opt-out card when the scan OCR failed, so a
+// broken Drive setup does not fail silently. No note when OCR was not
+// attempted or succeeded.
+function addOcrErrorNote_(cardBuilder, params) {
+  if (!params || !params.ocrError) return;
+  cardBuilder.addSection(
+    CardService.newCardSection().addWidget(
+      CardService.newTextParagraph().setText(
+        '<font color="#D93025"><b>Couldn\'t read the return address off the scan:</b></font> ' +
+        escapeHtml_(params.ocrError) + escapeHtml_(ocrErrorAdvice_(params.ocrError))
+      )
+    )
+  );
+}
+
 function handleOptOutClick(e) {
   const params = (e && e.parameters) || {};
   const profile = getUserProfile_();
 
+  const nextParams = {
+    senderName: String(params.senderName || ''),
+    hasExplicitSender: String(params.hasExplicitSender || 'false'),
+    senderFromOcr: String(params.senderFromOcr || 'false'),
+    returnAddress: String(params.returnAddress || ''),
+    isJunk: String(params.isJunk || 'false'),
+    isCurrentResident: String(params.isCurrentResident || 'false'),
+    isRealScan: String(params.isRealScan || 'false'),
+    messageId: String(params.messageId || ''),
+    scanFilename: String(params.scanFilename || ''),
+    ocrError: ''
+  };
+
+  // One tap does it all: for a real envelope scan with no return address
+  // yet, read the address off the scan first (Drive OCR, cached for 6
+  // hours), then open the opt-out card with it already filled in. A
+  // failed OCR just means the card opens without the address, as before
+  // — the failure is noted on the card so a broken Drive setup does not
+  // fail silently. OCR is skipped when the digest already gave an
+  // address: there is nothing left to read.
+  if (nextParams.isRealScan === 'true' && !nextParams.returnAddress &&
+      nextParams.messageId && nextParams.scanFilename) {
+    const accessToken = getGmailAccessToken_(e);
+    if (accessToken) {
+      GmailApp.setCurrentMessageAccessToken(accessToken);
+    }
+    try {
+      const ocr = ocrScanByFilename_(nextParams.messageId, nextParams.scanFilename);
+      if (ocr.text) {
+        if (ocr.returnAddress) nextParams.returnAddress = ocr.returnAddress;
+        if (ocr.isJunk) {
+          nextParams.isJunk = 'true';
+          nextParams.isCurrentResident = ocr.isCurrentResident ? 'true' : 'false';
+        }
+        // An OCR-confirmed sender replaces the placeholder name only:
+        // a sender the digest already named is kept as-is.
+        if (nextParams.hasExplicitSender !== 'true' && ocr.matchedSender) {
+          nextParams.senderName = ocr.matchedSender;
+          nextParams.hasExplicitSender = 'true';
+          nextParams.senderFromOcr = 'true';
+        }
+      } else if (ocr.error) {
+        nextParams.ocrError = ocr.error;
+      }
+    } catch (err) {
+      // No message attached (editor run), no such attachment, or a Drive
+      // failure: open the opt-out card anyway, without the OCR address.
+      const message = (err && err.message) ? String(err.message) : String(err);
+      Logger.log('Opt-out OCR skipped: ' + message);
+      nextParams.ocrError = message;
+    }
+  }
+
   const nextCard = (!profile.name || !profile.address)
-    ? buildAddressFormCard_(params)
-    : buildSenderOptOutCard_(params);
+    ? buildAddressFormCard_(nextParams)
+    : buildSenderOptOutCard_(nextParams);
 
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().pushCard(nextCard))
@@ -2357,7 +2284,8 @@ function handleSetSenderNameAndContinue(e) {
     isCurrentResident: String(params.isCurrentResident || 'false'),
     isRealScan: String(params.isRealScan || 'false'),
     messageId: String(params.messageId || ''),
-    scanFilename: String(params.scanFilename || '')
+    scanFilename: String(params.scanFilename || ''),
+    ocrError: String(params.ocrError || '')
   };
 
   return CardService.newActionResponseBuilder()
