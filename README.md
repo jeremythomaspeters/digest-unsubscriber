@@ -58,7 +58,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 ### 2. Verify Parsing Offline
 Before opening Gmail, you can verify HTML parsing without touching any messages or sending anything:
 1. In the Apps Script editor toolbar, select `runSampleDigestTest` and click **Run** (accepting the authorization prompt if asked, or just inspect the execution log).
-2. View **Execution log** to inspect the parsed `counts`, `mailpieces` (`scan` vs `campaign`, `isJunk`, `senderName`), `droppedCampaignImages`, and `packages`.
+2. View **Execution log** to inspect the parsed `counts`, `mailpieces` (`scan` vs `campaign`, `isJunk`, `senderName`), and `droppedCampaignImages`.
 
 ### 3. Test Deployment in Gmail (With a Real Digest)
 1. In Apps Script, click **Deploy > Test deployments**.
@@ -68,7 +68,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 5. First open any **non-digest** email — confirm it shows the one-line notice that it only works on USPS Informed Delivery digests.
 6. Now open a real USPS Informed Delivery email (from `email.informeddelivery.usps.com`, subject starting with `"Your Daily Digest"`):
    - Click **Authorize access** on first run and grant the 6 permissions.
-   - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), any **JUNK** badges, and packages.
+   - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), and any **JUNK** badges.
    - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** (known contact like AARP or Uline) or shows the return address and lets you enter a company email to draft to.
 
 ---

@@ -81,11 +81,18 @@ check('DMAchoice description no longer repeats the timing',
 check('CatalogChoice description no longer repeats the timing',
   regText.indexOf('allow up to 90 days to take effect') === -1);
 
-// The sample digest still parses the same way.
+// The sample digest still parses the same way — and the package HTML in
+// it is ignored now: no packages field on the parsed digest, and the
+// card subtitle is just the mailpiece count.
 const digest = h.testParseDigestHtml();
 check('sample digest still parses to 4 mailpieces', digest.mailpieces.length === 4);
-check('sample digest still finds 1 package', digest.packages.length === 1);
+check('parsed digest has no packages field', digest.packages === undefined);
+check('parsed counts have no packages field', digest.counts.packages === undefined);
 const digestCard = h.buildDigestCard_(digest, { messageId: 'm1' });
+check('digest card subtitle is just the mailpiece count',
+  digestCard.header.subtitle === '4 mailpieces');
+check('digest card has no Packages section',
+  !digestCard.sections.some((s) => (s.header || '').indexOf('Packages') === 0));
 check('digest card no longer carries the How mail opt-outs work banner',
   allText(digestCard).indexOf('How mail opt-outs work:') === -1);
 const valpak = digest.mailpieces.find((p) => p.senderName === 'Valpak');

@@ -26,9 +26,8 @@ unsubscribe from USPS itself. The three bugs below are fixed in `Code.gs`.
   contextual trigger with in-code digest gating is the right pattern;
   `openLinkUrlPrefixes` covers every domain the add-on links to.
 - **Parser rules match the real digest format exactly** — sender from the
-  `FROM:` / `campaign-from-span-id` heading; packages from
-  `pra-shipper-name-id` / `pra-tracking-number-id`; counts from
-  `total-mailpieces` / `total-packages`; real scans are `<serial>-0NN.jpg`
+  `FROM:` / `campaign-from-span-id` heading; counts from
+  `total-mailpieces`; real scans are `<serial>-0NN.jpg`
   (keep), ads are `mailer-<id>.jpg` / `content-<id>.jpg` (drop), never keying
   on the `-068` suffix. Junk rules (Current Resident, PRST STD, First-Class
   excluded) are applied in code, not by model judgment.

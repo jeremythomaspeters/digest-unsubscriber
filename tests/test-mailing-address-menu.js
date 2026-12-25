@@ -6,11 +6,10 @@ const h = require('./harness.js');
 const { check, finish, allWidgets, allText, stubs } = h;
 
 const digest = {
-  counts: { mailpieces: 1, packages: 0 },
+  counts: { mailpieces: 1 },
   mailpieces: [
     { senderName: 'AARP', isRealScan: false, hasExplicitSender: true, returnAddress: '' },
   ],
-  packages: [],
 };
 const digestCard = h.buildDigestCard_(digest, { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
 check('digest card has no Saved Info section',

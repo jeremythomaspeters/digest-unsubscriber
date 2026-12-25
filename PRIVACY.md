@@ -63,8 +63,7 @@ lookup button (see below).
 ## Information the add-on reads
 
 When you open a digest email, the add-on reads that email only: the sender
-names, mailpiece counts, package shipper names and tracking numbers, and the
-envelope-scan and campaign images attached to it. That content is processed
+names, mailpiece counts, and the envelope-scan and campaign images attached to it. That content is processed
 inside your Google account to build the card you see. It is not sent
 anywhere, shared with anyone, or stored outside your account.
 
