@@ -1049,6 +1049,25 @@ function lookupCompanyEmail_(senderName, returnAddress) {
     return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
   }
 
+  // First pass found nothing at all (no email, no opt-out page): try
+  // once more with a differently framed search. The opt-out framing can
+  // miss a plain published contact email — e.g. questions@wvpl.org on a
+  // library's terms page. The second pass asks only for the company's
+  // general contact email, so its search looks at contact and terms
+  // pages instead of opt-out pages.
+  try {
+    const general = findGeneralContactEmailViaGemini_(apiKey, senderName);
+    if (general && general.email && general.sourceUrl) {
+      const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: '', message: '', cached: false };
+      if (key) setLookupCache_(key, result);
+      return result;
+    }
+  } catch (err) {
+    // A failed second pass is still "not found": the card shows the
+    // registries note, not an error.
+    Logger.log('General contact lookup failed: ' + err);
+  }
+
   return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
 }
 
@@ -1157,6 +1176,74 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
   pageUrl = usableLookupUrl_(pageUrl, groundedUrls);
   return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl };
+}
+
+/**
+ * Second pass of the email lookup: finds the company's general contact
+ * email when the opt-out-framed first pass found nothing at all. The
+ * first pass asks about stopping physical mail, so its search looks at
+ * opt-out pages — and can miss a plain published address like
+ * questions@wvpl.org on a library's terms page. This pass asks only for
+ * the general contact email, so its search looks at the contact, terms,
+ * and about pages instead. Same "Found by search, not checked" label
+ * and source-URL gate as the first pass.
+ *
+ * @param {string} apiKey
+ * @param {string} senderName
+ * @return {{email: string, sourceUrl: string, pageUrl: string}}
+ */
+function findGeneralContactEmailViaGemini_(apiKey, senderName) {
+  const prompt =
+    'Find the general contact email published on the website of the company "' + senderName + '". ' +
+    'Look at the company\'s contact page, terms page, and about page — the address is often a general one like questions@, info@, or contact@. ' +
+    'Reply with JSON only: {"email": "the published email address, or null", ' +
+    '"sourceUrl": "the URL of the page the email is published on, or null"}. ' +
+    'If the company publishes no email address, set both to null — never invent an address.';
+
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }]
+  };
+
+  const response = UrlFetchApp.fetch(LOOKUP_GEMINI_URL + '?key=' + encodeURIComponent(apiKey), {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200) {
+    throw new Error('Gemini API returned HTTP ' + code);
+  }
+
+  const data = JSON.parse(response.getContentText() || '{}');
+  const candidate = (data.candidates && data.candidates[0]) || {};
+  const text = ((candidate.content && candidate.content.parts) || [])
+    .map(function (p) { return p.text || ''; }).join('\n');
+
+  // Prefer the grounding sources the model actually cited.
+  const groundedUrls = [];
+  const chunks = (candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) || [];
+  chunks.forEach(function (ch) {
+    if (ch.web && ch.web.uri) groundedUrls.push(ch.web.uri);
+  });
+
+  const parsed = parseLookupJson_(text);
+  let email = (parsed && parsed.email) || '';
+  let sourceUrl = (parsed && parsed.sourceUrl) || '';
+
+  if (!email) {
+    const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    if (emailMatch) email = emailMatch[0];
+  }
+  if (email && !sourceUrl && groundedUrls.length > 0) {
+    sourceUrl = groundedUrls[0];
+  }
+  // Only a link that can actually open is kept: a malformed address, or
+  // one the search did not cite, is dropped rather than shown.
+  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
+  return { email: email, sourceUrl: sourceUrl, pageUrl: '' };
 }
 
 /**
