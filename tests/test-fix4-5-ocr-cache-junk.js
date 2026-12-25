@@ -40,6 +40,8 @@ let text = allText(card);
 check('opt-out card warns about Current Resident mail from the OCR text', text.indexOf('or Current Resident') !== -1);
 check('opt-out card says Current Resident mail can be opted out of through the registries',
   text.indexOf('can be opted out of through the national registries') !== -1);
+check('opt-out card names asking the sender directly as the other route',
+  text.indexOf('or by asking the sender directly') !== -1);
 check('opt-out card never says Current Resident mail cannot be opted out of',
   text.indexOf('cannot be opted out of') === -1);
 check('opt-out card still offers the Valpak match', card.header && card.header.title === 'Opt Out: Valpak');
@@ -86,5 +88,7 @@ check('digest card shows the OCR-found JUNK badge',
   allText(digestCard).indexOf('or Current Resident') !== -1);
 check('digest card says Current Resident mail can be opted out of through the registries',
   allText(digestCard).indexOf('can be opted out of through the national registries') !== -1);
+check('digest card names asking the sender directly as the other route',
+  allText(digestCard).indexOf('or by asking the sender directly') !== -1);
 
 finish('fixes 4 & 5 (OCR junk check, OCR cache)');
