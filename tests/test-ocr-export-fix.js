@@ -39,7 +39,7 @@ stubs.ocrText = 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001\nApply by 
 stubs.urlPages.delete(EXPORT_URL);
 let card = ocrCard('msg-1');
 let text = allText(card);
-check('opt-out card uses the OCR-matched sender name', text.indexOf('Capital One') !== -1);
+check('opt-out card uses the OCR-matched sender name', card.header && card.header.title === 'Opt Out: Capital One');
 check('opt-out card shows the OCR return address', text.indexOf('P.O. Box 85149') !== -1);
 
 const exportCall = stubs.urlFetchCalls.find((u) => u.indexOf('/export') !== -1);

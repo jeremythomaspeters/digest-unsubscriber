@@ -21,7 +21,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 - There is **no universal unsubscribe API** and **no federal do-not-mail registry** in the U.S.
 - Stopping physical marketing mail works in two ways:
   1. **Suppression Registries** (one registration reaches many member companies):
-     - **OptOutPrescreen.com** — stops prescreened credit and insurance offers (5 years online/phone, permanent by mailed form, free).
+     - **OptOutPrescreen.com** — stops prescreened credit and insurance offers (5 years online, free).
      - **DMAchoice.org** — the ANA Mail Preference Service for prospect marketing mail.
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
   2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.

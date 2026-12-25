@@ -43,7 +43,7 @@ const card = h.handleOptOutClick({
 check('Opt out tap runs the OCR', stubs.driveCreateCalls > 0);
 const text = allText(card);
 check('opt-out card shows the OCR return address', text.indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
-check('opt-out card uses the OCR-matched sender name', text.indexOf('Capital One') !== -1);
+check('opt-out card uses the OCR-matched sender name', card.header && card.header.title === 'Opt Out: Capital One');
 
 // Tapping Opt out with an address already present runs no OCR.
 stubs.driveCreateCalls = 0;

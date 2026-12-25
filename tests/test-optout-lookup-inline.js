@@ -31,8 +31,12 @@ check('Capital One card shows the OptOutPrescreen form button',
 check('Capital One card shows the lookup result section',
   headers.indexOf('Found by search, not checked') !== -1);
 check('OptOutPrescreen section comes before the lookup results',
-  headers.indexOf('No Known Email Contact — Use Return Address') !== -1 &&
-  headers.indexOf('No Known Email Contact — Use Return Address') < headers.indexOf('Found by search, not checked'));
+  headers.indexOf('No Known Email Contact') !== -1 &&
+  headers.indexOf('No Known Email Contact') < headers.indexOf('Found by search, not checked'));
+check('card never offers the return address as the action',
+  !headers.some((hh) => (hh || '').indexOf('Use Return Address') !== -1));
+check('card never offers a phone number',
+  text.indexOf('phone') === -1);
 check('lookup email is shown as text',
   text.indexOf('privacy@capitalone.com') !== -1);
 check('lookup source page is a button, not plain text',
@@ -63,8 +67,14 @@ const notFoundCard = h.buildSenderOptOutCard_({
   returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
   isRealScan: 'true', messageId: 'm1',
 });
-check('not-found card says no published email',
-  allText(notFoundCard).indexOf('No published contact email was found') !== -1);
+check('not-found card says no published email or web opt-out page',
+  allText(notFoundCard).indexOf('No published contact email or web opt-out page was found') !== -1);
+check('not-found card points to the registries, not to phone or mail',
+  allText(notFoundCard).indexOf("registries in the add-on's ⋮ menu") !== -1 &&
+  allText(notFoundCard).indexOf('phone') === -1);
+const notFoundHeaders = notFoundCard.sections.map((s) => s.header || '');
+check('not-found card header never says Use Return Address',
+  !notFoundHeaders.some((hh) => hh.indexOf('Use Return Address') !== -1));
 check('not-found card hides the manual email box',
   !allWidgets(notFoundCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 check('not-found card hides the manual draft button',
