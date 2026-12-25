@@ -53,4 +53,40 @@ const card2 = h.handleOptOutClick({
 check('Opt out tap with an address runs no OCR', stubs.driveCreateCalls === 0);
 check('opt-out card keeps the digest address', allText(card2).indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
 
+// A cached OCR result from before a sender was added to the directory:
+// the text has the name, but the cached match is empty. Re-tapping Opt
+// out must re-match the cached text against the current directory — no
+// fresh Drive OCR, no waiting out the 6-hour cache.
+stubs.userCache.put('DU_OCR_msg-stale_1030398488-036.jpg', JSON.stringify({
+  text: 'United Healthcare\nPO Box 1459\nMinneapolis, MN 55440-1459\nLearn more at uhcfeds.com/vision',
+  returnAddress: 'PO Box 1459, Minneapolis, MN 55440-1459',
+  matchedSender: '',
+  isJunk: false, isCurrentResident: false, isPrstStd: false, junkReasons: []
+}), 21600);
+stubs.driveCreateCalls = 0;
+const stale = h.ocrScanByFilename_('msg-stale', '1030398488-036.jpg');
+check('stale cached OCR text is re-matched against the current directory',
+  stale.matchedSender === 'UnitedHealthcare');
+check('re-matching cached OCR text runs no fresh Drive OCR',
+  stubs.driveCreateCalls === 0);
+check('digest hint picks up the re-matched sender name',
+  h.getOcrSenderHint_('msg-stale', '1030398488-036.jpg').senderName === 'UnitedHealthcare');
+
+// Opt out with the address already known but the sender unnamed still
+// reads the scan: the name is printed on the envelope too.
+stubs.ocrText = 'United Healthcare\nPO Box 1459\nMinneapolis, MN 55440-1459\nLearn more at uhcfeds.com/vision';
+stubs.fakeMessage = {
+  getAttachments: () => [
+    { getName: () => '1030398488-036.jpg', copyBlob: () => ({}) },
+  ],
+};
+stubs.driveCreateCalls = 0;
+const card3 = h.handleOptOutClick({
+  parameters: { messageId: 'msg-ocr-3', scanFilename: '1030398488-036.jpg', senderName: 'Envelope Scan #1', hasExplicitSender: 'false', isRealScan: 'true', returnAddress: 'PO Box 1459, Minneapolis, MN 55440-1459' },
+}).navigation.pushed;
+check('Opt out tap with an address but no sender name still runs the OCR',
+  stubs.driveCreateCalls > 0);
+check('Opt out tap names the card from the OCR-matched sender',
+  card3.header && card3.header.title === 'Opt Out: UnitedHealthcare');
+
 finish('opt-out runs OCR');

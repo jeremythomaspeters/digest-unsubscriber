@@ -910,6 +910,17 @@ function getOcrCache_(messageId, scanFilename) {
     // result may be a failed run from before Drive OCR was set up.
     if (parsed && parsed.text) {
       parsed.fromCache = true;
+      // The directory may have gained entries since this text was
+      // cached: re-run the distinctive-alias match on the cached text
+      // so a new entry can name the sender without waiting out the
+      // 6-hour cache or re-running the (slow) Drive conversion.
+      if (!parsed.matchedSender) {
+        var rematched = lookupKnownSender_(parsed.text, true);
+        if (rematched) {
+          parsed.matchedSender = rematched.displayName;
+          setOcrCache_(messageId, scanFilename, parsed);
+        }
+      }
       return parsed;
     }
   } catch (err) { /* fall through and re-run */ }
@@ -2262,13 +2273,16 @@ function handleOptOutClick(e) {
   };
 
   // One tap does it all: for a real envelope scan with no return address
-  // yet, read the address off the scan first (Drive OCR, cached for 6
-  // hours), then open the opt-out card with it already filled in. A
-  // failed OCR just means the card opens without the address, as before
-  // — the failure is noted on the card so a broken Drive setup does not
-  // fail silently. OCR is skipped when the digest already gave an
-  // address: there is nothing left to read.
-  if (nextParams.isRealScan === 'true' && !nextParams.returnAddress &&
+  // yet — or with no sender name yet — read the scan first (Drive OCR,
+  // cached for 6 hours), then open the opt-out card with it already
+  // filled in. A failed OCR just means the card opens without the
+  // address, as before — the failure is noted on the card so a broken
+  // Drive setup does not fail silently. OCR is skipped only when the
+  // digest already gave both the address and the sender name: the
+  // address may be known while the name is not, and the name is printed
+  // on the envelope too.
+  if (nextParams.isRealScan === 'true' &&
+      (!nextParams.returnAddress || nextParams.hasExplicitSender !== 'true') &&
       nextParams.messageId && nextParams.scanFilename) {
     const accessToken = getGmailAccessToken_(e);
     if (accessToken) {
