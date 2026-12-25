@@ -1581,17 +1581,27 @@ function buildDigestCard_(digestData, messageMeta) {
     }
   }
 
+  // Ads are not shown at all: an "Advertiser Campaign" piece is
+  // ride-along ad art, not a piece of mail, and neither is a promo from
+  // USPS itself (e.g. the Postal Inspection Service holiday-safety ad,
+  // the Postal Store ad). They used to render with a note instead of an
+  // Opt out button; now they are dropped from the list entirely, so the
+  // header count below is the visible-mailpiece count.
+  const visibleMailpieces = digestData.mailpieces.filter(function (piece) {
+    return piece.senderName !== 'Advertiser Campaign' && !isUspsHouseSender_(piece.senderName);
+  });
+
   // Mailpieces section
   const mailSection = CardService.newCardSection()
-    .setHeader('Mailpieces (' + digestData.mailpieces.length + ')');
+    .setHeader('Mailpieces (' + visibleMailpieces.length + ')');
 
-  if (digestData.mailpieces.length === 0) {
+  if (visibleMailpieces.length === 0) {
     mailSection.addWidget(
-      CardService.newTextParagraph().setText('No mailpiece blocks were detected in this digest.')
+      CardService.newTextParagraph().setText('No mailpieces in this digest.')
     );
   } else {
-    for (let i = 0; i < digestData.mailpieces.length; i++) {
-      const piece = digestData.mailpieces[i];
+    for (let i = 0; i < visibleMailpieces.length; i++) {
+      const piece = visibleMailpieces[i];
 
       if (i > 0) {
         mailSection.addWidget(CardService.newDivider());
@@ -1638,52 +1648,37 @@ function buildDigestCard_(digestData, messageMeta) {
         mailSection.addWidget(CardService.newTextParagraph().setText(junkText));
       }
 
-      // Opt-out button — not for Informed Delivery ads. An "Advertiser
-      // Campaign" piece is ride-along ad art, not a piece of mail, and
-      // neither is a promo from USPS itself (e.g. the Postal Inspection
-      // Service holiday-safety ad): there is no sender to opt out from,
-      // and the only way to stop these ads is to unsubscribe from
-      // Informed Delivery.
-      //
       // One tap does it all: for a real envelope scan with no return
       // address yet, tapping Opt out first reads the address off the
       // scan (Drive OCR) — see handleOptOutClick — instead of offering
       // a second button for it.
-      if (piece.senderName === 'Advertiser Campaign' || isUspsHouseSender_(piece.senderName)) {
-        mailSection.addWidget(
-          CardService.newTextParagraph().setText(
-            '<i>Informed Delivery ad, not a piece of mail — there is no sender to opt out from. The only way to stop these ads is to unsubscribe from Informed Delivery.</i>'
-          )
-        );
-      } else {
-        const optOutParams = {
-          senderName: String(piece.senderName),
-          hasExplicitSender: piece.hasExplicitSender ? 'true' : 'false',
-          senderFromOcr: piece.senderFromOcr ? 'true' : 'false',
-          returnAddress: String(piece.returnAddress || ''),
-          isJunk: piece.isJunk ? 'true' : 'false',
-          isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
-          isRealScan: piece.isRealScan ? 'true' : 'false',
-          messageId: String(messageMeta.messageId || ''),
-          // Carried so Opt out can read the return address off the scan
-          // itself when the digest gave none — no second button for it.
-          scanFilename: String(piece.scanFilename || '')
-        };
+      const optOutParams = {
+        senderName: String(piece.senderName),
+        hasExplicitSender: piece.hasExplicitSender ? 'true' : 'false',
+        senderFromOcr: piece.senderFromOcr ? 'true' : 'false',
+        returnAddress: String(piece.returnAddress || ''),
+        isJunk: piece.isJunk ? 'true' : 'false',
+        isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
+        isRealScan: piece.isRealScan ? 'true' : 'false',
+        messageId: String(messageMeta.messageId || ''),
+        // Carried so Opt out can read the return address off the scan
+        // itself when the digest gave none — no second button for it.
+        scanFilename: String(piece.scanFilename || '')
+      };
 
-        mailSection.addWidget(
-          CardService.newButtonSet()
-            .addButton(
-              CardService.newTextButton()
-                .setText('Opt out')
-                .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-                .setOnClickAction(
-                  CardService.newAction()
-                    .setFunctionName('handleOptOutClick')
-                    .setParameters(optOutParams)
-                )
-            )
-        );
-      }
+      mailSection.addWidget(
+        CardService.newButtonSet()
+          .addButton(
+            CardService.newTextButton()
+              .setText('Opt out')
+              .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+              .setOnClickAction(
+                CardService.newAction()
+                  .setFunctionName('handleOptOutClick')
+                  .setParameters(optOutParams)
+              )
+          )
+      );
     }
   }
   card.addSection(mailSection);
