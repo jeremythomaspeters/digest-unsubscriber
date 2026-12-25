@@ -24,11 +24,10 @@ stubs.ocrText = 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001\nApply by 
 
 // One button on the digest card for a real scan with no return address.
 const digest = {
-  counts: { mailpieces: 1, packages: 0 },
+  counts: { mailpieces: 1 },
   mailpieces: [
     { senderName: 'Envelope Scan #1', isRealScan: true, hasExplicitSender: false, scanFilename: '2124340221-036.jpg', returnAddress: '' },
   ],
-  packages: [],
 };
 const digestCard = h.buildDigestCard_(digest, { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
 const buttons = allWidgets(digestCard).filter((w) => w.kind === 'textButton');

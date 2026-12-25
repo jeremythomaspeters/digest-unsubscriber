@@ -278,11 +278,11 @@ function parseDigestMessage_(message) {
 
 /**
  * Test mode entrypoint: takes a pasted sample digest HTML string and returns
- * the parsed mailpieces (sender, scan vs campaign, junk flags, packages, counts),
+ * the parsed mailpieces (sender, scan vs campaign, junk flags, counts),
  * so parsing can be verified without sending anything.
  *
  * @param {string} sampleHtml Raw HTML string from a USPS Informed Delivery digest.
- * @return {Object} Parsed digest structure { counts, mailpieces, packages, droppedCampaignImages }.
+ * @return {Object} Parsed digest structure { counts, mailpieces, droppedCampaignImages }.
  */
 function testParseDigestHtml(sampleHtml) {
   if (!sampleHtml || typeof sampleHtml !== 'string') {
@@ -313,8 +313,7 @@ function runSampleDigestTest() {
  *
  * Rules:
  * - Sender name comes from FROM: heading (`campaign-from-span-id`) or fallback FROM: label.
- * - Package shipper name (`pra-shipper-name-id`) and tracking number (`pra-tracking-number-id`).
- * - Counts in `total-mailpieces` and `total-packages` spans.
+ * - Counts in the `total-mailpieces` span.
  * - Separate real envelope scans from ads by filename:
  *   KEEP `<serial>-0NN.jpg` (real scan, e.g. -066, -067, -058, -068; never key on -068);
  *   DROP `mailer-<campaignid>.jpg` and `content-<campaignid>.jpg` (advertiser art).
@@ -337,33 +336,12 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
 
   // 1. Counts
   const totalMailpiecesRaw = extractSpanTextByIdPrefix_(cleanedHtml, 'total-mailpieces');
-  const totalPackagesRaw = extractSpanTextByIdPrefix_(cleanedHtml, 'total-packages');
 
-  // 2. Packages
-  const shippers = extractAllSpanMatchesByIdPrefix_(cleanedHtml, 'pra-shipper-name-id');
-  const trackings = extractAllSpanMatchesByIdPrefix_(cleanedHtml, 'pra-tracking-number-id');
-  const packages = [];
-  const pkgCount = Math.max(shippers.length, trackings.length);
-  for (let i = 0; i < pkgCount; i++) {
-    const shipper = shippers[i] ? shippers[i].text : 'Package';
-    const tracking = trackings[i] ? trackings[i].text : '';
-    if (shipper || tracking) {
-      packages.push({
-        shipper: shipper || 'Unknown Shipper',
-        trackingNumber: tracking || 'Unavailable'
-      });
-    }
-  }
-
-  // Isolate mailpiece section before packages if package markers exist
-  let mailSectionEnd = cleanedHtml.length;
-  if (shippers.length > 0) {
-    mailSectionEnd = Math.min(mailSectionEnd, shippers[0].index);
-  }
-  if (trackings.length > 0) {
-    mailSectionEnd = Math.min(mailSectionEnd, trackings[0].index);
-  }
-  const mailHtml = cleanedHtml.slice(0, mailSectionEnd);
+  // Packages are not tracked at all: no count, no tracking numbers, no
+  // Packages section. The shipper/tracking HTML in a digest is ignored —
+  // it carries no FROM headings or mailpiece images, so the whole
+  // cleaned HTML is the mailpiece section.
+  const mailHtml = cleanedHtml;
 
   // 3. Collect anchor tokens in document order: FROM headings and mailpiece images
   const tokens = [];
@@ -577,15 +555,12 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
   }
 
   const parsedMailCount = parseInt(totalMailpiecesRaw, 10);
-  const parsedPkgCount = parseInt(totalPackagesRaw, 10);
 
   return {
     counts: {
-      mailpieces: isNaN(parsedMailCount) ? mailpieces.length : parsedMailCount,
-      packages: isNaN(parsedPkgCount) ? packages.length : parsedPkgCount
+      mailpieces: isNaN(parsedMailCount) ? mailpieces.length : parsedMailCount
     },
     mailpieces: mailpieces,
-    packages: packages,
     droppedCampaignImages: droppedCampaignImages
   };
 }
@@ -1605,8 +1580,6 @@ function isUspsHouseSender_(name) {
 }
 
 function buildDigestCard_(digestData, messageMeta) {
-  const counts = digestData.counts || { mailpieces: 0, packages: 0 };
-
   // Enrich unnamed scans with confirmed OCR results from an earlier tap
   // in this session: a distinctive-alias sender match gives the piece a
   // real company name, and the OCR return address and junk indicia carry
@@ -1651,9 +1624,7 @@ function buildDigestCard_(digestData, messageMeta) {
   // total-mailpieces number counts an ad as a mailpiece, so it would say
   // "2 mailpieces" above a list of one.
   const subtitle =
-    visibleMailpieces.length + ' mailpiece' + (visibleMailpieces.length === 1 ? '' : 's') +
-    ' • ' +
-    counts.packages + ' package' + (counts.packages === 1 ? '' : 's');
+    visibleMailpieces.length + ' mailpiece' + (visibleMailpieces.length === 1 ? '' : 's');
 
   const card = CardService.newCardBuilder()
     .setHeader(
@@ -1753,29 +1724,6 @@ function buildDigestCard_(digestData, messageMeta) {
     }
   }
   card.addSection(mailSection);
-
-  // Packages section
-  if (digestData.packages.length > 0 || counts.packages > 0) {
-    const pkgSection = CardService.newCardSection()
-      .setHeader('Inbound Packages (' + digestData.packages.length + ')');
-
-    if (digestData.packages.length === 0) {
-      pkgSection.addWidget(
-        CardService.newTextParagraph().setText('Digest reports ' + counts.packages + ' package(s), no tracking details found in HTML.')
-      );
-    } else {
-      for (let i = 0; i < digestData.packages.length; i++) {
-        const pkg = digestData.packages[i];
-        pkgSection.addWidget(
-          CardService.newDecoratedText()
-            .setTopLabel(escapeHtml_(pkg.shipper))
-            .setText('Tracking: ' + escapeHtml_(pkg.trackingNumber))
-            .setWrapText(true)
-        );
-      }
-    }
-    card.addSection(pkgSection);
-  }
 
   return card.build();
 }
