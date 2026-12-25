@@ -52,12 +52,14 @@ stubs.fakeMessage = fakeDigestMessage();
 stubs.ocrText = NOISY_SCAN;
 stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.identifyReply = { companyName: 'Capital One' };
 const card = h.handleOptOutClick({
   parameters: { messageId: 'msg-noisy-1', scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1', hasExplicitSender: 'false', isRealScan: 'true' },
 }).navigation.pushed;
 const text = allText(card);
 check('opt-out card shows the OCR address', text.indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
 check('opt-out card does not say the address was not found', text.indexOf('Not found in the digest text') === -1);
-check('opt-out card uses the OCR-matched sender name', card.header && card.header.title === 'Opt Out: Capital One');
+check('opt-out card uses the AI-identified sender name', card.header && card.header.title === 'Opt Out: Capital One');
 
 finish('noisy OCR return address');

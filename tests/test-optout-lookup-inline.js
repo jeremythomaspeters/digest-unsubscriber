@@ -1,8 +1,8 @@
 // The email lookup runs when the opt-out card opens — there is no
 // "Find Contact Email" button anymore, and the results land on the card
-// itself, below the return address / opt-out form section. Jeremy's
-// example: Capital One shows the OptOutPrescreen form on top and the
-// lookup results below it.
+// itself, below the return address section. There is no hardcoded
+// company directory any more: every sender goes through the lookup,
+// and any opt-out page the lookup finds is shown as a button.
 // Run: node tests/test-optout-lookup-inline.js
 const h = require('./harness.js');
 const { check, finish, allWidgets, allText, findButton, stubs } = h;
@@ -26,13 +26,13 @@ const text = allText(card);
 
 check('opt-out card has no Find Contact Email button',
   !findButton(card, 'handleFindCompanyEmailClick'));
-check('Capital One card shows the OptOutPrescreen form button',
-  !!allWidgets(card).find((w) => w.text === 'Open Official Opt-Out Form'));
+check('Capital One card has no hardcoded opt-out form button',
+  !allWidgets(card).find((w) => w.text === 'Open Official Opt-Out Form'));
 check('Capital One card shows the lookup result section',
   headers.indexOf('Found by search, not checked') !== -1);
-check('OptOutPrescreen section comes before the lookup results',
-  headers.indexOf('No Known Email Contact') !== -1 &&
-  headers.indexOf('No Known Email Contact') < headers.indexOf('Found by search, not checked'));
+check('Email Opt-Out section comes before the lookup results',
+  headers.indexOf('Email Opt-Out') !== -1 &&
+  headers.indexOf('Email Opt-Out') < headers.indexOf('Found by search, not checked'));
 check('card never offers the return address as the action',
   !headers.some((hh) => (hh || '').indexOf('Use Return Address') !== -1));
 check('card never offers a phone number',
@@ -95,10 +95,8 @@ check('page-only card shows no page address as plain text',
 check('page-only card hides the manual email box',
   !allWidgets(pageOnlyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
-// The lookup page is the same page the card already opens with a button
-// above (OptOutPrescreen, the directory webUrl — the lookup returned it
-// without the trailing slash): the section points to the button instead
-// of printing the same address twice.
+// The lookup page is always shown as a button now: there is no
+// hardcoded form button above it to dedupe against any more.
 stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://www.optoutprescreen.com' };
 const samePageCard = h.buildSenderOptOutCard_({
@@ -106,13 +104,10 @@ const samePageCard = h.buildSenderOptOutCard_({
   returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
   isRealScan: 'true', messageId: 'm1',
 });
-check('same-page card points to the opt-out button above',
-  allText(samePageCard).indexOf('Use the official opt-out form button above') !== -1);
-check('same-page card does not repeat the address as text',
-  allText(samePageCard).indexOf('https://www.optoutprescreen.com') === -1);
+check('page-only card links the opt-out page as a button',
+  !!allWidgets(samePageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.optoutprescreen.com'));
 
-// Same dedup in the found section: the opt-out page line points to the
-// button above instead of printing the address again.
+// Same in the found section: the opt-out page gets its own button.
 stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
 stubs.geminiReply = {
   email: 'privacy@capitalone.com',
@@ -124,10 +119,8 @@ const foundSamePageCard = h.buildSenderOptOutCard_({
   returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
   isRealScan: 'true', messageId: 'm1',
 });
-check('found section points to the opt-out button above for the same page',
-  allText(foundSamePageCard).indexOf('Opt-out page: use the official opt-out form button above') !== -1);
-check('found section adds no second opt-out page button for the same page',
-  !allWidgets(foundSamePageCard).some((w) => w.text === 'Open Opt-Out Page'));
+check('found section links the opt-out page as a button',
+  !!allWidgets(foundSamePageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.optoutprescreen.com/'));
 
 // No key: the card says so and offers the home card, instead of
 // silently showing no lookup section.
@@ -144,7 +137,8 @@ check('no-key card offers the home card', !!findButton(noKeyCard, 'handleOpenHom
 check('no-key card still shows the manual email box',
   !!allWidgets(noKeyCard).find((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
-// A sender with a known email contact never runs the lookup at all.
+// No hardcoded email contacts any more: every sender runs the lookup,
+// including ones the old directory used to know (AARP).
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.geminiReply = {
   email: 'privacy@capitalone.com',
@@ -156,7 +150,7 @@ const knownCard = h.buildSenderOptOutCard_({
   senderName: 'AARP', hasExplicitSender: 'true', returnAddress: '',
   isRealScan: 'false', messageId: 'm1',
 });
-check('known-email card runs no lookup', stubs.geminiCalls === 0);
-check('known-email card still offers the draft', !!findButton(knownCard, 'handleCreateOptOutDraft'));
+check('every sender runs the lookup now', stubs.geminiCalls > 0);
+check('looked-up card still offers the draft', !!findButton(knownCard, 'handleCreateOptOutDraft'));
 
 finish('opt-out lookup runs inline');

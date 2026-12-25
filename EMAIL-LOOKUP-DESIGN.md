@@ -1,22 +1,40 @@
 # Email lookup design — Snail Mail Unsubscriber
 
-Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (11 checks pass). **Changed Dec 24, 2026: the manual "Enter Company Email" box is hidden when no published email is found** (nothing published, or only an opt-out page) — there is nothing to draft to, and the box would only invite a guessed address; and the lookup prompt now asks for a physical-mail opt-out page, not an email unsubscribe page (Capital One's lookup page was email-only — its mail opt-out is OptOutPrescreen, already the directory webUrl). Test file now 20 checks pass. **Changed Dec 24, 2026: when the lookup's opt-out page is the same page the card already opens with a button above, the lookup section points to that button instead of printing the address twice** (`urlsMatch_` ignores scheme, www, and trailing slash — the lookup returned https://www.optoutprescreen.com, the directory holds https://www.optoutprescreen.com/). Test file now 24 checks pass. **Changed Dec 24, 2026: the lookup's pages are links, not plain text to copy** — the source page is an "Open Source Page" button and the opt-out page an "Open Opt-Out Page" button, and `openLinkUrlPrefixes` is just the match-all wildcard `"*"` so any company's page opens. **Changed Dec 24, 2026: the wildcard is back — Jeremy got the wildcard-only manifest to save in the editor**, so the earlier save failure was not the wildcard after all (most likely the Drive Services conflict or stale editor state). The manifest is `["*"]` again and the Code.gs coverage gate is gone: a page is a button whenever it is a well-formed https address the search actually cited (`usableLookupUrl_`); otherwise it is left out entirely — not as a button, not as plain text. Test files: test-lookup-search-only.js 34 checks, test-optout-lookup-inline.js 26 checks, test-allowlist-coverage.js 13 checks pass. **Changed Dec 24, 2026: the hardcoded openLinkUrlPrefixes list is gone — the manifest is just the wildcard `"*"`** (Jeremy prefers the wildcard over the hardcoded list). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key. **Changed Dec 25, 2026: phone numbers and physical mail are no longer offered as opt-out options** — the card header no longer says "Use Return Address", the return address is shown only as the identifier the web lookup uses, the not-found text points to the registries, and the directory notes no longer list phone numbers or mail-in alternatives (Valpak, Save, Spectrum, Giant, Capital One, DMAchoice, OptOutPrescreen). **Changed Dec 25, 2026: the lookup now returns the best published contact email, not just an opt-out address** — when a company publishes no opt-out email, Gemini returns its best published general contact email (privacy, customer service, or broker/employer contact) so the card can offer a draft; the UHC lookup had returned "none found" even though `clientserviceoperations@uhc.com` is published. Jeremy's call: automation over exactness — the card still labels it "Found by search, not checked" and tells him to check it on the company's site first. No more per-company directory entries for OCR — new companies go through the lookup.
+Status: **built Dec 19, 2026** (Code.gs `lookupCompanyEmail_`, `findCompanyEmailViaGemini_`; `script.external_request` scope added, 6 scopes total; PRIVACY.md/README.md/docs/privacy.html/marketplace-rejection-fixes.md updated). **Changed Dec 24, 2026 (option B, branch `claude-review-allowlist`): the page-fetch verification was removed** — the lookup is now search-only (see below). `verifyEmailOnPage_`, `checkPageExists_` and the host-matching helpers are deleted; test file is now `tests/test-lookup-search-only.js` (27 checks pass). **Changed Dec 24, 2026 (inline lookup): the "Find contact email" button and `handleFindCompanyEmailClick` are deleted** — the lookup runs when the opt-out card opens and its results land on the card itself, below the return address / opt-out form section; new test file `tests/test-optout-lookup-inline.js` (11 checks pass). **Changed Dec 24, 2026: the manual "Enter Company Email" box is hidden when no published email is found** (nothing published, or only an opt-out page) — there is nothing to draft to, and the box would only invite a guessed address; and the lookup prompt now asks for a physical-mail opt-out page, not an email unsubscribe page (Capital One's lookup page was email-only — its mail opt-out is OptOutPrescreen). Test file now 20 checks pass. **Changed Dec 24, 2026: the lookup's pages are links, not plain text to copy** — the source page is an "Open Source Page" button and the opt-out page an "Open Opt-Out Page" button, and `openLinkUrlPrefixes` is just the match-all wildcard `"*"` so any company's page opens. **Changed Dec 24, 2026: the wildcard is back — Jeremy got the wildcard-only manifest to save in the editor**, so the earlier save failure was not the wildcard after all (most likely the Drive Services conflict or stale editor state). The manifest is `["*"]` again and the Code.gs coverage gate is gone: a page is a button whenever it is a well-formed https address the search actually cited (`usableLookupUrl_`); otherwise it is left out entirely — not as a button, not as plain text. Test files: test-lookup-search-only.js 34 checks, test-optout-lookup-inline.js 26 checks, test-allowlist-coverage.js 13 checks pass. **Changed Dec 24, 2026: the hardcoded openLinkUrlPrefixes list is gone — the manifest is just the wildcard `"*"`** (Jeremy prefers the wildcard over the hardcoded list). Not yet pasted into the Apps Script editor, not yet re-authorized, not yet live-tested with a key. **Changed Dec 25, 2026: phone numbers and physical mail are no longer offered as opt-out options** — the card header no longer says "Use Return Address", the return address is shown only as the identifier the web lookup uses, and the not-found text points to the registries. **Changed Dec 25, 2026: the lookup now returns the best published contact email, not just an opt-out address** — when a company publishes no opt-out email, Gemini returns its best published general contact email (privacy, customer service, or broker/employer contact) so the card can offer a draft; the UHC lookup had returned "none found" even though `clientserviceoperations@uhc.com` is published. Jeremy's call: automation over exactness — the card still labels it "Found by search, not checked" and tells him to check it on the company's site first. **Changed Dec 25, 2026 (AI-only): the hardcoded known-sender directory is deleted** — no company names, aliases, emails, webUrls, mailing addresses, or notes are stored in the code any more. Gemini identifies the sender from the OCR text (`identifySenderViaGemini_`, plain extraction, no Search grounding) and finds the contact email and opt-out page (`findCompanyEmailViaGemini_`), both at runtime. The same-page dedup against the directory's opt-out form is gone with it. Suite 203/203 (test-fix2-ocr-aliases.js is now the AI identification tests, 13 checks; test-optout-lookup-inline.js 28 checks; test-regression-smoke.js 20 checks).
 
 ## Goal
 
-When a sender is not in the known-sender directory, the add-on today can only ask
-the user to type the company email. This feature finds the company's *published*
-opt-out/contact email from the sender name and return address — and labels every
-address it finds "Found by search, not checked", never "verified". The add-on
-never fetches company pages, so the check is left to the user: the opt-out
-card links the source page and tells the user to check the address on the
-company's site before using it. A guessed email is never shown as if it
-had been checked, and a page is only linked when it is a well-formed
-address the search actually cited — otherwise it is left out entirely.
+The add-on finds the company's *published* opt-out/contact email from the
+sender name and return address — and labels every address it finds "Found
+by search, not checked", never "verified". The add-on never fetches company
+pages, so the check is left to the user: the opt-out card links the source
+page and tells the user to check the address on the company's site before
+using it. A guessed email is never shown as if it had been checked, and a
+page is only linked when it is a well-formed address the search actually
+cited — otherwise it is left out entirely. The sender name itself comes
+from the same place: Gemini reads it out of the envelope-scan OCR text
+(see "Sender identification" below) when the digest did not name the
+sender — there is no directory to match against any more.
+
+## Sender identification (Dec 25, AI-only)
+
+When the digest names no sender, tapping Opt out runs Drive OCR on the
+scan and sends the OCR text to Gemini (`identifySenderViaGemini_`):
+"Identify the company that sent this piece of physical mail from the OCR
+text below. Reply with JSON only: {companyName: ... or null}. If the text
+names no company, set companyName to null — never guess." Plain
+extraction, no Search grounding — the name is in the text supplied, not
+on the web. The identified name is cached with the OCR result (6 hours)
+and carried into the opt-out card and the digest-card enrichment, the same
+way the old directory match was. A failed identification, or no key set,
+leaves the name blank and the card asks the user for it — identification
+never blocks the opt-out flow. Identification runs only when the sender is
+unnamed; a digest-named sender skips it, so no Gemini call is spent naming
+a sender the digest already named.
 
 ## How it works
 
-1. On a no-known-email opt-out card, the lookup runs when the card opens
+1. On an opt-out card, the lookup runs when the card opens
    — there is no button for it. It runs with the sender name and the
    return address (from OCR or the digest text).
 3. Server side, in order:
@@ -34,19 +52,17 @@ address the search actually cited — otherwise it is left out entirely.
       returns with a source page is offered labeled "Found by search, not
       checked". An email with no source page is not offered at all.
    c. **Present** — the results land on the opt-out card itself, below
-      the return address / opt-out form section: "Found by search, not
-      checked: email@example.com", the source page as an "Open Source
-      Page" button, and the opt-out page as an "Open Opt-Out Page" button
-      when the search found one — unless that page is the same one the
-      card already opens with a button above (the directory's opt-out
-      form), in which case the section just points to that button instead
-      of adding a second one. Before the draft button it says: "Check this
-      address on the company's site first. The draft includes your name
-      and home address." One button follows: "Use this email" (creates
-      the opt-out draft, same as the manual path). There is no "Not
-      right" button — the manual "Enter Company Email" section sits below
-      the results for a different address. Nothing is sent automatically,
-      and nothing is filled in without the user confirming.
+      the return address section: "Found by search, not checked:
+      email@example.com", the source page as an "Open Source Page"
+      button, and the opt-out page as an "Open Opt-Out Page" button
+      when the search found one. Before the draft button it says:
+      "Check this address on the company's site first. The draft
+      includes your name and home address." One button follows: "Use
+      this email" (creates the opt-out draft, same as the manual path).
+      There is no "Not right" button — the manual "Enter Company Email"
+      section sits below the results for a different address. Nothing
+      is sent automatically, and nothing is filled in without the user
+      confirming.
    d. **Cache** — search results are stored in User Properties keyed by
       normalized sender name, so repeat mailpieces from the same sender do not
       re-query. A saved result is shown again with the same "Found by search,
@@ -58,10 +74,7 @@ address the search actually cited — otherwise it is left out entirely.
    page is shown as an "Open Opt-Out Page" button — never fetched — and the
    card says no published email was found. The manual
    "Enter Company Email" box is hidden in both cases — there is nothing to
-   draft to, and the box would only invite a guessed address. One exception:
-   when the page is the same one the card already opens with a button above
-   (the directory's opt-out form — Capital One's OptOutPrescreen page), the
-   section just points to that button instead of adding a second one.
+   draft to, and the box would only invite a guessed address.
    (The manifest's openLinkUrlPrefixes is just the match-all wildcard
    `"*"`, so any company's page opens as a button.) If no key is set, the
    card says the lookup needs one, with a button to the home card.
@@ -165,7 +178,7 @@ is off unless the user sets a key and taps the button.
   buttons, legacy cached results shown as not checked.
 - Live tests against known senders:
   - Capital One → its route is OptOutPrescreen (no published opt-out email). Under the Dec 25 loosened prompt the live lookup may return a published general contact email instead of "none found"; the key negative test is now that the feature must not invent one.
-  - Giant Food Stores → `info@giantfoodstores.com` bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026). Under the loosened prompt the lookup may offer it anyway (it is published) — the card's "Found by search, not checked" warning and the directory note are the guard.
+  - Giant Food Stores → `info@giantfoodstores.com` bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026). Under the loosened prompt the lookup may offer it anyway (it is published) — the card's "Found by search, not checked" warning is the guard.
   - UnitedHealthcare → the loosened prompt should return `clientserviceoperations@uhc.com` (published on the broker/employer contact sheet) instead of "none found", and the card should offer a draft to it.
   - Community Ambulance Association of Ambler → `support@amblerambulance.org`
     is published in their site footer; the lookup should agree.
@@ -190,9 +203,8 @@ of the feature.
   "Found by search, not checked", and the card warns the user to check it
   on the company's site first.
 - Never uses Jeremy's test Gemini key; never hard-codes any key in Code.gs.
-- Never replaces the directory: a directory match still wins over a lookup,
-  and a lookup result for a sender can be promoted into the directory by hand
-  once checked on the company's site.
+- Never stores company data in the code: no directory — the sender name
+  and the contact email both come from Gemini at runtime.
 
 ## Open decisions (Jeremy's)
 

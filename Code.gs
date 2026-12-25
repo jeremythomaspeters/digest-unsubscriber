@@ -58,139 +58,6 @@ const REGISTRIES = [
   }
 ];
 
-/**
- * Built-in directory of known opt-out contacts, starting with the registries
- * and common established national mailers. Entries with `email` allow drafting an
- * opt-out email directly; entries with only `webUrl`/`mailingAddress` fall back
- * to showing the address and web opt-out link.
- */
-const KNOWN_SENDER_DIRECTORY = [
-  // Each entry has two alias lists:
-  // - `aliases`: matched against a digest sender name (a short name, not
-  //   free text). Short generic aliases ('save', 'giant', 'spectrum',
-  //   'ana') only match when the whole sender name equals the alias —
-  //   otherwise "Save the Children" would match Save/Valassis, "Giant
-  //   Eagle" would match Giant, and "Spectrum Health" would match
-  //   Spectrum. See SHORT_GENERIC_ALIASES in lookupKnownSender_.
-  // - `ocrAliases`: matched against raw OCR text from an envelope scan,
-  //   so only distinctive aliases belong here — a bare 'save' would match
-  //   "SAVE 20% today", 'giant' would match "Giant savings inside", and
-  //   'ana' would match "Ana Lopez". Never add a generic word here.
-  {
-    aliases: ['optoutprescreen', 'opt out prescreen'],
-    ocrAliases: ['optoutprescreen', 'opt out prescreen'],
-    displayName: 'OptOutPrescreen (Credit Bureaus)',
-    email: '',
-    webUrl: 'https://www.optoutprescreen.com/',
-    mailingAddress: 'OptOutPrescreen.com (opt out online for 5 years)',
-    notes: 'Covers prescreened credit and insurance offers from Equifax, Experian, Innovis, and TransUnion.'
-  },
-  {
-    aliases: ['dmachoice', 'dma choice', 'ana', 'association of national advertisers'],
-    ocrAliases: ['dmachoice', 'dma choice', 'association of national advertisers'],
-    displayName: 'DMAchoice (Association of National Advertisers)',
-    email: '',
-    webUrl: 'https://www.dmachoice.org/',
-    mailingAddress: 'DMAchoice\nConsumer Preferences\nP.O. Box 900\nCos Cob, CT 06807',
-    notes: 'Register at DMAchoice.org (10 years, nominal fee). Do NOT email opt-outs: ethics@ana.net is the ANA ethics-complaints inbox, not a registration channel.'
-  },
-  {
-    aliases: ['catalogchoice', 'catalog choice', 'story of stuff'],
-    ocrAliases: ['catalogchoice', 'catalog choice', 'story of stuff'],
-    displayName: 'CatalogChoice',
-    email: '',
-    webUrl: 'https://www.catalogchoice.org/',
-    mailingAddress: 'CatalogChoice\nc/o The Story of Stuff Project\n1442 Walnut St, #272\nBerkeley, CA 94709',
-    notes: 'Submit per-catalog opt-outs free at CatalogChoice.org.'
-  },
-  {
-    aliases: ['aarp'],
-    ocrAliases: ['aarp'],
-    displayName: 'AARP',
-    email: 'member@aarp.org',
-    webUrl: 'https://www.aarp.org/',
-    mailingAddress: 'AARP Membership Center\n3200 E. Carson St.\nLakewood, CA 90712',
-    notes: 'Include your full name and mailing address exactly as printed. Allow 4–6 weeks.'
-  },
-  {
-    aliases: ['uline'],
-    ocrAliases: ['uline'],
-    displayName: 'Uline',
-    email: 'customer.service@uline.com',
-    webUrl: 'https://www.uline.com/Help/Catalog',
-    mailingAddress: 'Uline\n12575 Uline Dr.\nPleasant Prairie, WI 53158',
-    notes: 'Email customer.service@uline.com or use uline.com/Help/Catalog. Allow 6–8 weeks.'
-  },
-  {
-    aliases: ['valpak'],
-    ocrAliases: ['valpak'],
-    displayName: 'Valpak',
-    email: '',
-    webUrl: 'https://www.valpak.com/remove-address',
-    mailingAddress: 'Valpak Coupons Mailing List Opt-Out\n8605 Largo Lakes Dr.\nLargo, FL 33773',
-    notes: 'Valpak uses a web removal form (valpak.com/remove-address). Note: Current Resident mail cannot always be opted out.'
-  },
-  {
-    aliases: ['save', 'save.com', 'valassis', 'retailmenot everyday', 'redplum'],
-    ocrAliases: ['save.com', 'valassis', 'retailmenot everyday', 'redplum'],
-    displayName: 'Save / Valassis (formerly RetailMeNot Everyday / RedPlum)',
-    email: '',
-    webUrl: 'https://www.save.com/delivery-options',
-    mailingAddress: 'Valassis Direct Mail / Save.com Opt-Out\n19975 Victor Parkway\nLivonia, MI 48152',
-    notes: 'Use save.com/delivery-options. Allow up to 6 weeks; the opt-out lasts 5 years, then must be renewed. (The old /mailing/delivery-options URL is dead.)'
-  },
-  {
-    aliases: ['spectrum', 'charter communications'],
-    // 'spectrum' was dropped from ocrAliases: it matches unrelated OCR
-    // text ("Full Spectrum Lawn Care"). Spectrum is the trade name of
-    // Charter Communications, so the parent name is the distinctive OCR
-    // phrase. A Spectrum envelope that only says "Spectrum" will not
-    // auto-match; the name then has to be entered by hand.
-    ocrAliases: ['charter communications'],
-    displayName: 'Spectrum (Charter Communications)',
-    email: '',
-    webUrl: 'https://www.spectrum.com/policies/your-privacy-rights-opt-out.html',
-    mailingAddress: 'Charter Communications / Spectrum Privacy Opt-Out\n400 Washington Blvd.\nStamford, CT 06902',
-    notes: 'Use Spectrum’s Do Not Mail privacy form. Allow up to 60 days.'
-  },
-  {
-    aliases: ['giant food stores', 'giant food', 'giant', 'the giant company'],
-    ocrAliases: ['giant food stores', 'giant food', 'the giant company'],
-    displayName: 'Giant Food Stores (The GIANT Company)',
-    email: '',
-    webUrl: 'https://giantfoodstores.com/privacy-center',
-    mailingAddress: 'The GIANT Company\n1149 Harrisburg Pike\nCarlisle, PA 17013',
-    notes: 'No published opt-out email: info@giantfoodstores.com bounces (550 5.4.1 Recipient address rejected, Dec 24, 2026) — Giant\'s server does not accept mail to it. The official opt-out route is the Privacy Center form. Allow up to 3 months.'
-  },
-  {
-    aliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
-    ocrAliases: ['ambler ambulance', 'community ambulance association of ambler', 'community ambulance association', 'caaa'],
-    displayName: 'Community Ambulance Association of Ambler (Ambler Ambulance)',
-    email: 'support@amblerambulance.org',
-    webUrl: 'https://amblerambulance.org/',
-    mailingAddress: 'Community Ambulance Association of Ambler\n1414 E Butler Pike\nP.O. Box 98\nAmbler, PA 19002',
-    notes: 'Local nonprofit ambulance association. support@amblerambulance.org is their published general email (also 215-643-6517).'
-  },
-  {
-    aliases: ['capital one', 'capitalone'],
-    ocrAliases: ['capital one', 'capitalone'],
-    displayName: 'Capital One',
-    email: '',
-    webUrl: 'https://www.optoutprescreen.com/',
-    mailingAddress: 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001',
-    notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com (5 years online). Return address read from the Dec 18, 2026 envelope scan.'
-  },
-  {
-    aliases: ['unitedhealthcare', 'united healthcare', 'united health care', 'uhc'],
-    ocrAliases: ['united healthcare', 'unitedhealthcare', 'united health care'],
-    displayName: 'UnitedHealthcare',
-    email: '',
-    webUrl: '',
-    mailingAddress: 'UnitedHealthcare Privacy Office\nPO Box 1459\nMinneapolis, MN 55440-1459',
-    notes: 'No published opt-out email. Members can set mailing preferences in Account Settings on myuhc.com.'
-  }
-];
-
 /* ==========================================================================
  * ADD-ON TRIGGERS
  * ========================================================================== */
@@ -910,17 +777,6 @@ function getOcrCache_(messageId, scanFilename) {
     // result may be a failed run from before Drive OCR was set up.
     if (parsed && parsed.text) {
       parsed.fromCache = true;
-      // The directory may have gained entries since this text was
-      // cached: re-run the distinctive-alias match on the cached text
-      // so a new entry can name the sender without waiting out the
-      // 6-hour cache or re-running the (slow) Drive conversion.
-      if (!parsed.matchedSender) {
-        var rematched = lookupKnownSender_(parsed.text, true);
-        if (rematched) {
-          parsed.matchedSender = rematched.displayName;
-          setOcrCache_(messageId, scanFilename, parsed);
-        }
-      }
       return parsed;
     }
   } catch (err) { /* fall through and re-run */ }
@@ -982,9 +838,19 @@ function getOcrSenderHint_(messageId, scanFilename) {
  *     isJunk: boolean, isCurrentResident: boolean, isPrstStd: boolean,
  *     junkReasons: string[], fromCache: boolean, error: string}}
  */
-function ocrScanByFilename_(messageId, scanFilename) {
+function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   var cached = getOcrCache_(messageId, scanFilename);
-  if (cached) return cached;
+  if (cached) {
+    // A cached run from before the sender was identified: name it now
+    // (one Gemini call, then cached) instead of waiting out the 6-hour
+    // cache. The digest card only reads the cache, so identification
+    // never runs from there.
+    if (identifySender && cached.text && !cached.matchedSender) {
+      cached.matchedSender = identifyOcrSender_(cached.text);
+      if (cached.matchedSender) setOcrCache_(messageId, scanFilename, cached);
+    }
+    return cached;
+  }
 
   var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, junkReasons: [], fromCache: false, error: '' };
   var message = GmailApp.getMessageById(messageId);
@@ -1002,11 +868,14 @@ function ocrScanByFilename_(messageId, scanFilename) {
   // CONGRATS! on the Capital One scan) lands between the street/PO Box
   // and the city/state/ZIP, so the single-pattern match finds nothing.
   result.returnAddress = extractReturnAddressFromOcrText_(result.text);
-  // A distinctive-alias match on the OCR text is a confirmed sender for
-  // the opt-out flow: the digest never named this sender, so without it
-  // the card would fall back to "Envelope Scan #N".
-  var matched = result.text ? lookupKnownSender_(result.text, true) : null;
-  result.matchedSender = matched ? matched.displayName : '';
+  // No directory any more: the sender name comes from Gemini reading
+  // the OCR text. The digest never named this sender, so without it
+  // the card would fall back to "Envelope Scan #N". A failed or
+  // key-less identification just leaves the name blank — the card asks
+  // the user for it instead.
+  if (identifySender && result.text) {
+    result.matchedSender = identifyOcrSender_(result.text);
+  }
   // The junk-mail check runs on the OCR text too, not just the digest
   // HTML: "or Current Resident" and PRST STD are printed on the envelope.
   var junk = detectJunkIndicia_(result.text);
@@ -1184,9 +1053,9 @@ function lookupCompanyEmail_(senderName, returnAddress) {
 }
 
 // Two URLs for the same page often differ only by a trailing slash,
-// the scheme, or www (the lookup returned
-// https://www.optoutprescreen.com while the directory holds
-// https://www.optoutprescreen.com/). Compare the address without those.
+// the scheme, or www (the lookup once returned
+// https://www.optoutprescreen.com without the trailing slash).
+// Compare the address without those.
 function urlsMatch_(a, b) {
   const norm = function (url) {
     return String(url || '').toLowerCase()
@@ -1288,6 +1157,92 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
   pageUrl = usableLookupUrl_(pageUrl, groundedUrls);
   return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl };
+}
+
+/**
+ * Identifies the company that sent a piece of physical mail from the
+ * OCR text read off its envelope scan. This replaces the old hardcoded
+ * sender directory: no company names, aliases, emails, or opt-out
+ * pages are stored in the code any more — Gemini reads the sender name
+ * out of the scan text at runtime. Plain extraction, no Search
+ * grounding: the name is in the text supplied, not on the web.
+ *
+ * @param {string} apiKey
+ * @param {string} ocrText
+ * @return {{companyName: string}}
+ */
+function identifySenderViaGemini_(apiKey, ocrText) {
+  const prompt =
+    'Identify the company that sent this piece of physical mail from the OCR text below. ' +
+    'Reply with JSON only: {"companyName": "the company name as printed on the envelope, or null"}. ' +
+    'If the text names no company, set companyName to null — never guess. ' +
+    'Do not use the recipient\'s name or address as the company name.\n\n' +
+    'OCR text:\n' + String(ocrText || '');
+
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }]
+  };
+
+  const response = UrlFetchApp.fetch(LOOKUP_GEMINI_URL + '?key=' + encodeURIComponent(apiKey), {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200) {
+    throw new Error('Gemini API returned HTTP ' + code);
+  }
+
+  const data = JSON.parse(response.getContentText() || '{}');
+  const candidate = (data.candidates && data.candidates[0]) || {};
+  const text = ((candidate.content && candidate.content.parts) || [])
+    .map(function (p) { return p.text || ''; }).join('\n');
+
+  const parsed = parseIdentifyJson_(text);
+  return { companyName: (parsed && parsed.companyName) || '' };
+}
+
+/**
+ * Extracts the JSON object from the identification reply text, if any.
+ *
+ * @param {string} text
+ * @return {{companyName: string}|null}
+ */
+function parseIdentifyJson_(text) {
+  if (!text) return null;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    const obj = JSON.parse(text.slice(start, end + 1));
+    return {
+      companyName: (obj.companyName && String(obj.companyName)) || ''
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Names the sender of one envelope scan via Gemini, or '' when the key
+ * is not set or the call fails. A failed identification must not break
+ * the OCR tap — the card asks the user for the company name instead.
+ *
+ * @param {string} ocrText
+ * @return {string} The company name, or ''.
+ */
+function identifyOcrSender_(ocrText) {
+  const apiKey = getLookupApiKey_();
+  if (!apiKey) return '';
+  try {
+    const result = identifySenderViaGemini_(apiKey, ocrText);
+    return (result && result.companyName) || '';
+  } catch (err) {
+    Logger.log('Sender identification failed: ' + err);
+    return '';
+  }
 }
 
 /**
@@ -1394,7 +1349,7 @@ function buildHomepageCard_() {
     .setHeader('Email Lookup (Optional)')
     .addWidget(
       CardService.newTextParagraph().setText(
-        'The email lookup searches the web for a company\'s published contact email when an opt-out card opens for a sender with no known email contact. ' +
+        'The email lookup searches the web for a company\'s published contact email when an opt-out card opens. ' +
         'Every address it finds is labeled "Found by search, not checked" — the add-on never checks it on the company\'s site, so check it yourself before using it. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email. ' +
@@ -1814,7 +1769,7 @@ function buildUnnamedSenderCard_(params) {
   const section = CardService.newCardSection()
     .addWidget(
       CardService.newTextParagraph().setText(
-        'The digest did not name the sender of this envelope, and the scan did not match a known sender. ' +
+        'The digest did not name the sender of this envelope, and the sender could not be identified from the scan. ' +
         'Enter the company name as printed on the envelope — the opt-out email will be addressed to them.'
       )
     );
@@ -1859,24 +1814,19 @@ function buildUnnamedSenderCard_(params) {
 }
 
 /**
- * Runs the email lookup for a sender with no known email contact and
- * adds the result as a section on the opt-out card, below the return
- * address / opt-out form section. The lookup runs when the card opens —
- * there is no button for it anymore. Every looked-up email is labeled
- * "Found by search, not checked": the add-on never fetches the source
- * or opt-out page, so the addresses are shown as plain text to copy,
- * and the warning sentence comes before the draft button. One exception:
- * when the lookup's opt-out page is the same page the card already
- * opens with a button above (the directory's opt-out form), the section
- * just points to that button instead of printing the address twice.
+ * Runs the email lookup for a sender and adds the result as a section
+ * on the opt-out card, below the return address section. The lookup
+ * runs when the card opens — there is no button for it anymore. Every
+ * looked-up email is labeled "Found by search, not checked": the
+ * add-on never fetches the source or opt-out page, and the warning
+ * sentence comes before the draft button.
  *
  * @param {CardService.CardBuilder} cardBuilder
  * @param {string} senderName
  * @param {string} returnAddress
  * @param {Object} profile
- * @param {Object} known
  */
-function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile, known) {
+function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile) {
   let result;
   try {
     result = lookupCompanyEmail_(senderName, returnAddress);
@@ -1921,19 +1871,11 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           .setOpenLink(CardService.newOpenLink().setUrl(result.sourceUrl))
       );
     if (result.pageUrl) {
-      if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
-        section.addWidget(
-          CardService.newTextParagraph().setText(
-            'Opt-out page: use the official opt-out form button above — it opens the same page.'
-          )
-        );
-      } else {
-        section.addWidget(
-          CardService.newTextButton()
-            .setText('Open Opt-Out Page')
-            .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
-        );
-      }
+      section.addWidget(
+        CardService.newTextButton()
+          .setText('Open Opt-Out Page')
+          .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
+      );
     }
     section.addWidget(
         CardService.newTextParagraph().setText(
@@ -1961,32 +1903,20 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   }
 
   if (result.status === 'page_only') {
-    // The lookup page is the same page the card already opens with a
-    // button above: point to that button instead of printing the same
-    // address twice. Otherwise it is an "Open Opt-Out Page" button —
-    // the manifest's match-all wildcard covers any company's page.
-    if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
-      cardBuilder.addSection(CardService.newCardSection()
-        .setHeader('No published email — opt-out page found')
-        .addWidget(
-          CardService.newTextParagraph().setText(
-            'No contact email is published for this company, but an official opt-out page was found. Use the official opt-out form button above — it opens the same page.'
-          )
-        ));
-    } else {
-      cardBuilder.addSection(CardService.newCardSection()
-        .setHeader('No published email — opt-out page found')
-        .addWidget(
-          CardService.newTextParagraph().setText(
-            'No contact email is published for this company, but an official opt-out page was found.'
-          )
+    // An opt-out page, no email: an "Open Opt-Out Page" button — the
+    // manifest's match-all wildcard covers any company's page.
+    cardBuilder.addSection(CardService.newCardSection()
+      .setHeader('No published email — opt-out page found')
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'No contact email is published for this company, but an official opt-out page was found.'
         )
-        .addWidget(
-          CardService.newTextButton()
-            .setText('Open Opt-Out Page')
-            .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
-        ));
-    }
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Open Opt-Out Page')
+          .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
+      ));
     return result;
   }
 
@@ -2010,11 +1940,10 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 }
 
 /**
- * Builds the per-sender opt-out card:
- * - When a known email contact exists: lets user create a Gmail draft (never sent silently).
- * - When no email contact exists: shows the return address (from envelope/directory,
- *   used only to identify the company while searching the web for an opt-out page)
- *   and lets you enter a company email to draft to.
+ * Builds the per-sender opt-out card: shows the return address (from
+ * the envelope, used only to identify the company while searching the
+ * web for an opt-out page), runs the email lookup when the card opens,
+ * and lets you enter a company email to draft to.
  *
  * @param {Object} params
  * @return {CardService.Card}
@@ -2022,8 +1951,8 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 function buildSenderOptOutCard_(params) {
   const profile = getUserProfile_();
 
-  // Resolve the sender name. A digest-named sender, an OCR-confirmed
-  // match, or a name the user just typed all count. A placeholder like
+  // Resolve the sender name. A digest-named sender, an AI-identified
+  // sender, or a name the user just typed all count. A placeholder like
   // "Envelope Scan #N" never does: the email greeting and the contact
   // lookup must never be addressed to a placeholder.
   const named = params.hasExplicitSender === 'true' &&
@@ -2034,15 +1963,14 @@ function buildSenderOptOutCard_(params) {
     return buildUnnamedSenderCard_(params);
   }
   const senderName = params.senderName;
-  const known = lookupKnownSender_(senderName);
   const envelopeReturnAddress = params.returnAddress || '';
-  const displayReturnAddress = envelopeReturnAddress || (known ? known.mailingAddress : '');
+  const displayReturnAddress = envelopeReturnAddress;
 
   const card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
         .setTitle('Opt Out: ' + senderName)
-        .setSubtitle(known && known.email ? 'Known email opt-out contact' : 'Direct mail / web opt-out')
+        .setSubtitle('Direct mail / web opt-out')
     );
 
   // The sender name came from the envelope scan, not the digest: say so,
@@ -2072,142 +2000,70 @@ function buildSenderOptOutCard_(params) {
     );
   }
 
-  if (known && known.email) {
-    const emailBody = buildOptOutEmailBody_(senderName, profile.name, profile.address);
-    const emailSection = CardService.newCardSection()
-      .setHeader('Email Opt-Out Draft')
-      .addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel('Known Opt-Out Contact')
-          .setText(known.email)
-          .setWrapText(true)
-      );
+  const mailSection = CardService.newCardSection()
+    .setHeader('Email Opt-Out');
 
-    if (known.notes) {
-      emailSection.addWidget(
-        CardService.newTextParagraph().setText('<i>' + escapeHtml_(known.notes) + '</i>')
-      );
-    }
-
-    emailSection.addWidget(
+  if (displayReturnAddress) {
+    mailSection.addWidget(
+      CardService.newDecoratedText()
+        .setTopLabel('Return / Mailing Address')
+        .setText(escapeHtml_(displayReturnAddress))
+        .setWrapText(true)
+    );
+    mailSection.addWidget(
       CardService.newTextParagraph().setText(
-        'Clicking below opens a <b>draft</b> in Gmail addressed from you. Review it and click Send yourself — this add-on never sends mail silently.'
+        '<i>The address above is only used to identify the company while searching the web for an opt-out page.</i>'
       )
     );
+  } else {
+    mailSection.addWidget(
+      CardService.newTextParagraph().setText(
+        '<b>Return address:</b> Not found in the digest text. Check the return address printed on the envelope scan image on the previous card.'
+      )
+    );
+  }
 
-    emailSection.addWidget(
+  card.addSection(mailSection);
+
+  // The lookup runs when the card opens and its results land below
+  // the return address section — there is no "Find Contact Email"
+  // button anymore.
+  const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile);
+
+  const customEmailSection = CardService.newCardSection()
+    .setHeader('Enter Company Email')
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('customRecipientEmail')
+        .setTitle('Sender Privacy / Opt-Out Email')
+        .setHint('e.g. privacy@company.com')
+    )
+    .addWidget(
       CardService.newTextButton()
-        .setText('Create Opt-Out Email Draft')
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+        .setText('Create Draft to This Email')
         .setComposeAction(
           CardService.newAction()
             .setFunctionName('handleCreateOptOutDraft')
             .setParameters({
-              recipient: known.email,
+              recipient: '',
               senderName: senderName,
               userName: profile.name,
               userAddress: profile.address
             }),
           CardService.ComposedEmailType.STANDALONE_DRAFT
         )
-    );
-
-    if (known.webUrl) {
-      emailSection.addWidget(
-        CardService.newTextButton()
-          .setText('Open ' + known.displayName + ' Opt-Out Page')
-          .setOpenLink(CardService.newOpenLink().setUrl(known.webUrl))
-      );
-    }
-
-    emailSection.addWidget(
+    )
+    .addWidget(
       CardService.newTextParagraph().setText(
-        '<b>Draft preview:</b><br>' + escapeHtml_(emailBody).replace(/\n/g, '<br>')
+        'If the address above is wrong or missing, enter the company\'s privacy or opt-out email yourself.'
       )
     );
 
-    card.addSection(emailSection);
-  } else {
-    const mailSection = CardService.newCardSection()
-      .setHeader('No Known Email Contact');
-
-    if (known && known.notes) {
-      mailSection.addWidget(
-        CardService.newTextParagraph().setText('<i>' + escapeHtml_(known.notes) + '</i>')
-      );
-    }
-
-    if (known && known.webUrl) {
-      mailSection.addWidget(
-        CardService.newTextButton()
-          .setText('Open Official Opt-Out Form')
-          .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-          .setOpenLink(CardService.newOpenLink().setUrl(known.webUrl))
-      );
-    }
-
-    if (displayReturnAddress) {
-      mailSection.addWidget(
-        CardService.newDecoratedText()
-          .setTopLabel('Return / Mailing Address')
-          .setText(escapeHtml_(displayReturnAddress))
-          .setWrapText(true)
-      );
-      mailSection.addWidget(
-        CardService.newTextParagraph().setText(
-          '<i>The address above is only used to identify the company while searching the web for an opt-out page.</i>'
-        )
-      );
-    } else {
-      mailSection.addWidget(
-        CardService.newTextParagraph().setText(
-          '<b>Return address:</b> Not found in the digest text. Check the return address printed on the envelope scan image on the previous card.'
-        )
-      );
-    }
-
-    card.addSection(mailSection);
-
-    // No known email contact: the lookup runs when the card opens and
-    // its results land below the return address / opt-out form section —
-    // there is no "Find Contact Email" button anymore.
-    const lookupResult = addLookupResultSection_(card, senderName, displayReturnAddress, profile, known);
-
-    const customEmailSection = CardService.newCardSection()
-      .setHeader('Enter Company Email')
-      .addWidget(
-        CardService.newTextInput()
-          .setFieldName('customRecipientEmail')
-          .setTitle('Sender Privacy / Opt-Out Email')
-          .setHint('e.g. privacy@company.com')
-      )
-      .addWidget(
-        CardService.newTextButton()
-          .setText('Create Draft to This Email')
-          .setComposeAction(
-            CardService.newAction()
-              .setFunctionName('handleCreateOptOutDraft')
-              .setParameters({
-                recipient: '',
-                senderName: senderName,
-                userName: profile.name,
-                userAddress: profile.address
-              }),
-            CardService.ComposedEmailType.STANDALONE_DRAFT
-          )
-      )
-      .addWidget(
-        CardService.newTextParagraph().setText(
-          'If the address above is wrong or missing, enter the company\'s privacy or opt-out email yourself.'
-        )
-      );
-
-    // No published email found (nothing published, or only an opt-out
-    // page): there is nothing to draft to, so the manual-entry box is
-    // hidden — it would only invite a guessed address.
-    if (lookupResult.status !== 'not_found' && lookupResult.status !== 'page_only') {
-      card.addSection(customEmailSection);
-    }
+  // No published email found (nothing published, or only an opt-out
+  // page): there is nothing to draft to, so the manual-entry box is
+  // hidden — it would only invite a guessed address.
+  if (lookupResult.status !== 'not_found' && lookupResult.status !== 'page_only') {
+    card.addSection(customEmailSection);
   }
 
   card.addSection(
@@ -2290,7 +2146,8 @@ function handleOptOutClick(e) {
       GmailApp.setCurrentMessageAccessToken(accessToken);
     }
     try {
-      const ocr = ocrScanByFilename_(nextParams.messageId, nextParams.scanFilename);
+      const ocr = ocrScanByFilename_(nextParams.messageId, nextParams.scanFilename,
+        nextParams.hasExplicitSender !== 'true');
       if (ocr.text) {
         if (ocr.returnAddress) nextParams.returnAddress = ocr.returnAddress;
         if (ocr.isJunk) {
@@ -2454,7 +2311,7 @@ function handleCreateOptOutDraft(e) {
 
 
 /* ==========================================================================
- * TEMPLATES, DIRECTORY & STORAGE HELPERS
+ * TEMPLATES & STORAGE HELPERS
  * ========================================================================== */
 
 /**
@@ -2524,59 +2381,6 @@ function buildOptOutEmailBody_(senderName, userName, userAddress) {
     'Thank you,',
     userName
   ].join('\n');
-}
-
-/**
- * Short aliases that are also generic English words: they appear inside
- * other companies' names ("Save the Children", "Giant Eagle", "Spectrum
- * Health", "Ana Lopez"), so they only match when the whole sender name
- * equals the alias. Longer or distinctive aliases keep word-boundary
- * matching.
- */
-const SHORT_GENERIC_ALIASES = ['save', 'giant', 'spectrum', 'ana'];
-
-/**
- * Matches a name (or free text) against the known-sender directory.
- * With `forOcrText` true, only the entries' distinctive `ocrAliases` are
- * used: OCR text is free-form envelope copy, so a generic alias like
- * 'save', 'giant', or 'ana' would match unrelated text ("SAVE 20%
- * today", "Giant savings inside", "Ana Lopez"). Against a digest sender
- * name — a short name, not free text — the full `aliases` list is used,
- * except the short generic aliases above, which only match when the
- * whole sender name equals the alias.
- * Aliases are normalized the same way as the input, so 'save.com'
- * matches "SAVE.COM" in OCR text.
- *
- * @param {string} senderName
- * @param {boolean} forOcrText
- * @return {Object|null}
- */
-function lookupKnownSender_(senderName, forOcrText) {
-  const key = normalizeSenderKey_(senderName);
-  if (!key) return null;
-
-  const paddedKey = ' ' + key + ' ';
-  for (let i = 0; i < KNOWN_SENDER_DIRECTORY.length; i++) {
-    const entry = KNOWN_SENDER_DIRECTORY[i];
-    const aliases = forOcrText ? (entry.ocrAliases || []) : entry.aliases;
-    for (let j = 0; j < aliases.length; j++) {
-      const aliasKey = normalizeSenderKey_(aliases[j]);
-      // A short generic alias only matches the whole sender name:
-      // 'save' must not match "Save the Children", 'giant' must not
-      // match "Giant Eagle", 'spectrum' must not match "Spectrum
-      // Health", 'ana' must not match "Ana Lopez".
-      if (SHORT_GENERIC_ALIASES.indexOf(aliasKey) !== -1) {
-        if (key === aliasKey) return entry;
-        continue;
-      }
-      // Match other aliases on word boundaries: an alias must not match
-      // inside a longer word.
-      if (paddedKey.indexOf(' ' + aliasKey + ' ') !== -1) {
-        return entry;
-      }
-    }
-  }
-  return null;
 }
 
 function getUserProfile_() {

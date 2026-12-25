@@ -25,6 +25,8 @@ stubs.fakeMessage = fakeDigestMessage();
 // reusing one would return the first case's cached result.
 stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.identifyReply = { companyName: 'Capital One' };
 function ocrCard(messageId) {
   return h.handleOptOutClick({
     parameters: { messageId, scanFilename: '2124340221-036.jpg', senderName: 'Envelope Scan #1', hasExplicitSender: 'false', isRealScan: 'true' },
@@ -39,7 +41,7 @@ stubs.ocrText = 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001\nApply by 
 stubs.urlPages.delete(EXPORT_URL);
 let card = ocrCard('msg-1');
 let text = allText(card);
-check('opt-out card uses the OCR-matched sender name', card.header && card.header.title === 'Opt Out: Capital One');
+check('opt-out card uses the AI-identified sender name', card.header && card.header.title === 'Opt Out: Capital One');
 check('opt-out card shows the OCR return address', text.indexOf('P.O. Box 85149') !== -1);
 
 const exportCall = stubs.urlFetchCalls.find((u) => u.indexOf('/export') !== -1);

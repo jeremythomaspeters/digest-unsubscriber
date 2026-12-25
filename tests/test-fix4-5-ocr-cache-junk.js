@@ -18,6 +18,11 @@ function fakeDigestMessage() {
 stubs.fakeMessage = fakeDigestMessage();
 stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.identifyReply = (prompt) => {
+  if (prompt.indexOf('VALPAK') !== -1) return { companyName: 'Valpak' };
+  return null;
+};
 
 function optOutCard(ocrText, scanFilename) {
   stubs.ocrText = ocrText;
@@ -33,7 +38,7 @@ function optOutCard(ocrText, scanFilename) {
 let card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773\nor Current Resident\nPRST STD');
 let text = allText(card);
 check('opt-out card warns about Current Resident mail from the OCR text', text.indexOf('or Current Resident') !== -1);
-check('opt-out card still offers the Valpak match', text.indexOf('Valpak') !== -1);
+check('opt-out card still offers the Valpak match', card.header && card.header.title === 'Opt Out: Valpak');
 
 card = optOutCard('First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nPRESORTED FIRST-CLASS', '998877665544-012.jpg');
 text = allText(card);
@@ -43,7 +48,7 @@ check('opt-out card does not warn for Presorted First-Class', text.indexOf('or C
 card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773');
 text = allText(card);
 check('opt-out card shows the OCR return address', text.indexOf('8605 Largo Lakes Dr') !== -1);
-check('opt-out from an OCR match uses the matched name', text.indexOf('Valpak') !== -1);
+check('opt-out from an AI-identified sender uses the identified name', card.header && card.header.title === 'Opt Out: Valpak');
 
 // Fix 5: the OCR result is cached in CacheService with a 6-hour TTL,
 // not in UserProperties.

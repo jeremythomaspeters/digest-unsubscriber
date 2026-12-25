@@ -160,6 +160,7 @@ global.CacheService = {
 // --- UrlFetchApp stub (per-URL responses + Gemini reply) ---
 const urlPages = new Map(); // url -> { code, text }
 let geminiReply = null; // { email, sourceUrl, optOutPageUrl } or null (no candidate)
+let identifyReply = null; // { companyName } or null, or a function (promptText) => reply
 let geminiGroundingUrls = []; // URLs Google Search cited for the reply
 let geminiCalls = 0;
 const urlFetchCalls = [];
@@ -170,6 +171,21 @@ global.UrlFetchApp = {
     urlFetchOptions.push(options || {});
     if (String(url).indexOf('generativelanguage.googleapis.com') !== -1) {
       geminiCalls++;
+      // Sender identification (OCR text -> company name) and the email
+      // lookup share the Gemini endpoint: route by the prompt. The
+      // identification prompt is plain extraction, no Search grounding.
+      let promptText = '';
+      try { promptText = JSON.parse((options && options.payload) || '{}').contents[0].parts[0].text || ''; } catch (e) { /* not JSON */ }
+      if (promptText.indexOf('Identify the company that sent this piece of physical mail') !== -1) {
+        const reply = typeof identifyReply === 'function' ? identifyReply(promptText) : identifyReply;
+        const text = reply ? JSON.stringify(reply) : 'No company is named in this text.';
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({
+            candidates: [{ content: { parts: [{ text }] } }],
+          }),
+        };
+      }
       const text = geminiReply
         ? JSON.stringify(geminiReply)
         : 'No email is published for this company.';
@@ -230,8 +246,7 @@ global.ScriptApp = {
 global.Logger = { log: () => {} };
 
 // --- Load Code.gs ---
-eval(src + '\n;global.KNOWN_SENDER_DIRECTORY = KNOWN_SENDER_DIRECTORY;' +
-  '\n;global.REGISTRIES = REGISTRIES;' +
+eval(src + '\n;global.REGISTRIES = REGISTRIES;' +
   '\n;global.LOOKUP_GEMINI_URL = LOOKUP_GEMINI_URL;');
 // Top-level consts in Code.gs don't land in this module's scope the way
 // function declarations do, so they are captured onto global above, in
@@ -275,6 +290,8 @@ module.exports = {
     urlFetchOptions,
     get geminiReply() { return geminiReply; },
     set geminiReply(v) { geminiReply = v; },
+    get identifyReply() { return identifyReply; },
+    set identifyReply(v) { identifyReply = v; },
     get geminiGroundingUrls() { return geminiGroundingUrls; },
     set geminiGroundingUrls(v) { geminiGroundingUrls = v; },
     get geminiCalls() { return geminiCalls; },
@@ -290,11 +307,11 @@ module.exports = {
     set fakeMessage(m) { fakeMessage = m; },
   },
   // Functions under test, exported from the eval'd Code.gs.
-  KNOWN_SENDER_DIRECTORY,
   REGISTRIES,
   LOOKUP_GEMINI_URL,
   readOcrDocText_,
-  lookupKnownSender_,
+  identifySenderViaGemini_,
+  identifyOcrSender_,
   lookupCompanyEmail_,
   getLookupCache_,
   setLookupCache_,

@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 24, 2026
+**Effective date:** December 25, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -74,19 +74,21 @@ When you tap Opt out on a real envelope scan with no return address in
 the digest text, the add-on first reads the address off the envelope
 image: the image is uploaded to your own Google Drive as a temporary
 Google Doc, read as text, and then deleted. The address found is shown
-to you on the opt-out card so you can check it before trusting it, and
-the OCR text is matched against the built-in known-sender directory to
-name the sender when the digest did not. The image is never sent to any
-third-party service. If the scan cannot be read, the opt-out card says
-so instead of silently opening without an address.
+to you on the opt-out card so you can check it before trusting it. When
+the digest did not name the sender, the OCR text is also sent to
+Google's Gemini API (using your own API key, see below) to identify the
+company that sent the envelope — no company names are stored in the
+add-on itself. The image is never sent to any third-party service. If
+the scan cannot be read, the opt-out card says so instead of silently
+opening without an address.
 
 ## Optional email lookup
 
-When a sender has no known email contact, the opt-out card automatically
-searches the web for the company's published contact email. This feature
-is off unless you set it up yourself: it needs your own Gemini API key,
-which you enter on the add-on home card. Your key is stored in your own
-account settings and is only sent to Google's Gemini API when the add-on
+When an opt-out card opens, the add-on automatically searches the web
+for the company's published contact email. This feature is off unless
+you set it up yourself: it needs your own Gemini API key, which you
+enter on the add-on home card. Your key is stored in your own account
+settings and is only sent to Google's Gemini API when the add-on
 searches for a contact email.
 
 Only the sender name and the return address are sent, and only in that
