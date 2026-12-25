@@ -3,7 +3,7 @@
 //
 // Run with: node tests/test-regression-smoke.js
 const h = require('./harness');
-const { check, finish, allWidgets, stubs } = h;
+const { check, finish, allWidgets, allText, stubs } = h;
 
 // Home card builds and no longer carries the Email Lookup section —
 // the key settings moved to the ⋮ menu ("Email Lookup"). No Registries
@@ -52,10 +52,20 @@ check('registries menu includes DirectMail.com', labels.includes('DirectMail.com
 check('DirectMail.com opens the mail preference URL',
   regSec.widgets.some((w) => w.topLabel === 'DirectMail.com' && w.button && w.button.openLink.url === 'https://www.directmail.com/mail_preference/'));
 
+// The "How mail opt-outs work" banner moved off the digest card and
+// into the Registries menu card as its intro paragraph.
+check('registries menu carries the How mail opt-outs work text',
+  regSec.widgets.some((w) => w.kind === 'textParagraph' &&
+    w.text.indexOf('How mail opt-outs work:') !== -1 &&
+    w.text.indexOf('no federal do-not-mail registry') !== -1));
+
 // The sample digest still parses the same way.
 const digest = h.testParseDigestHtml();
 check('sample digest still parses to 4 mailpieces', digest.mailpieces.length === 4);
 check('sample digest still finds 1 package', digest.packages.length === 1);
+const digestCard = h.buildDigestCard_(digest, { messageId: 'm1' });
+check('digest card no longer carries the How mail opt-outs work banner',
+  allText(digestCard).indexOf('How mail opt-outs work:') === -1);
 const valpak = digest.mailpieces.find((p) => p.senderName === 'Valpak');
 check('Valpak piece still flagged junk', valpak && valpak.isJunk === true);
 

@@ -1553,17 +1553,6 @@ function buildDigestCard_(digestData, messageMeta) {
         .setSubtitle(subtitle)
     );
 
-  // Honest expectations banner (never offer to unsubscribe from USPS itself)
-  const realitySection = CardService.newCardSection()
-    .addWidget(
-      CardService.newTextParagraph().setText(
-        '<b>How mail opt-outs work:</b> There is no universal unsubscribe API and no federal do-not-mail registry. ' +
-        'Opt-outs work through the four national registries in the add-on\'s ⋮ menu or by contacting each sender directly. ' +
-        'Registry requests take weeks to take effect, catalog opt-outs take up to 90 days, and mail from a company you already do business with must go to that company directly.'
-      )
-    );
-  card.addSection(realitySection);
-
   // Enrich unnamed scans with confirmed OCR results from an earlier tap
   // in this session: a distinctive-alias sender match gives the piece a
   // real company name, and the OCR return address and junk indicia carry
@@ -1771,8 +1760,9 @@ function addRegistriesSection_(cardBuilder) {
 
   regSection.addWidget(
     CardService.newTextParagraph().setText(
-      'Because there is no federal do-not-mail list, registering with these four services does most of the heavy lifting. ' +
-      'Expect several weeks (up to 90 days for catalogs) for changes to take effect.'
+      '<b>How mail opt-outs work:</b> There is no universal unsubscribe API and no federal do-not-mail registry. ' +
+      'Opt-outs work through the four national registries in the add-on\'s ⋮ menu or by contacting each sender directly. ' +
+      'Registry requests take weeks to take effect, catalog opt-outs take up to 90 days, and mail from a company you already do business with must go to that company directly.'
     )
   );
 
