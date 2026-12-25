@@ -232,8 +232,7 @@ global.Logger = { log: () => {} };
 // --- Load Code.gs ---
 eval(src + '\n;global.KNOWN_SENDER_DIRECTORY = KNOWN_SENDER_DIRECTORY;' +
   '\n;global.REGISTRIES = REGISTRIES;' +
-  '\n;global.LOOKUP_GEMINI_URL = LOOKUP_GEMINI_URL;' +
-  '\n;global.OPEN_LINK_URL_PREFIXES = OPEN_LINK_URL_PREFIXES_;');
+  '\n;global.LOOKUP_GEMINI_URL = LOOKUP_GEMINI_URL;');
 // Top-level consts in Code.gs don't land in this module's scope the way
 // function declarations do, so they are captured onto global above, in
 // the same eval, for the tests that need them.
@@ -294,7 +293,6 @@ module.exports = {
   KNOWN_SENDER_DIRECTORY,
   REGISTRIES,
   LOOKUP_GEMINI_URL,
-  OPEN_LINK_URL_PREFIXES,
   readOcrDocText_,
   lookupKnownSender_,
   lookupCompanyEmail_,
