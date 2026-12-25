@@ -177,6 +177,37 @@ function handleOpenMailingAddressCard(e) {
  * @param {Object} e Apps Script Gmail event object.
  * @return {CardService.Card[]}
  */
+/**
+ * OCRs and identifies the digest's unnamed scans so the card can show
+ * their names (and their junk indicia) without waiting for an Opt out
+ * tap. The digest never names a real scan — its HTML has no FROM
+ * heading for one — so the name, the return address, and the indicia
+ * live only in the envelope image. Each scan runs once and caches for
+ * 6 hours (see ocrScanByFilename_), so repeat opens are free; without a
+ * Gemini key the name stays blank but the return address and junk flags
+ * still land. At most 5 scans per open, so a big digest cannot stall
+ * the card render. Best-effort per scan: a failed run just leaves that
+ * piece unnamed.
+ *
+ * @param {string} messageId
+ * @param {Object} digestData
+ */
+function identifyUnnamedScans_(messageId, digestData) {
+  const pieces = (digestData && digestData.mailpieces) || [];
+  let attempted = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i];
+    if (!piece.isRealScan || piece.hasExplicitSender || !piece.scanFilename) continue;
+    if (attempted >= 5) break;
+    attempted++;
+    try {
+      ocrScanByFilename_(messageId, piece.scanFilename, true);
+    } catch (err) {
+      Logger.log('Auto-identify failed for ' + piece.scanFilename + ': ' + err);
+    }
+  }
+}
+
 function onGmailMessageOpen(e) {
   const accessToken = getGmailAccessToken_(e);
   if (accessToken) {
@@ -198,6 +229,19 @@ function onGmailMessageOpen(e) {
   }
 
   const digestData = parseDigestMessage_(message);
+
+  // Name the unnamed scans now instead of waiting for an Opt out tap:
+  // the digest never names a real scan (its HTML has no FROM heading
+  // for one — the name is only printed on the envelope image), so
+  // without this the card shows no name at all above the scan. Best
+  // effort: a failed run just leaves the piece unnamed, and it never
+  // blocks the card.
+  try {
+    identifyUnnamedScans_(messageId, digestData);
+  } catch (err) {
+    Logger.log('Auto-identify unnamed scans failed: ' + err);
+  }
+
   return [
     buildDigestCard_(digestData, {
       messageId: messageId,
@@ -335,8 +379,9 @@ function looksLikeTrackingNumber_(text) {
  * - Separate real envelope scans from ads by filename:
  *   KEEP `<serial>-0NN.jpg` (real scan, e.g. -066, -067, -058, -068; never key on -068);
  *   DROP `mailer-<campaignid>.jpg` and `content-<campaignid>.jpg` (advertiser art).
- * - Junk flag: badge JUNK if addressed to "or Current Resident" or indicia says "PRST STD",
- *   and do NOT flag "Presorted First-Class".
+ * - Junk flag: badge JUNK if addressed to "or Current Resident" or indicia says "PRST STD"
+ *   or a nonprofit indicia ("Non Profit Org" / "Non-Profit" — nonprofit mail is a
+ *   subclass of Marketing Mail), and do NOT flag "Presorted First-Class".
  *
  * @param {string} html
  * @param {Object=} attachmentMap Optional map keyed by lowercase filename.
@@ -569,6 +614,7 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
       isJunk: junkInfo.isJunk,
       isCurrentResident: junkInfo.isCurrentResident,
       isPrstStd: junkInfo.isPrstStd,
+      isNonprofit: junkInfo.isNonprofit,
       isPresortedFirstClass: junkInfo.isPresortedFirstClass,
       junkReasons: junkInfo.reasons
     });
@@ -704,8 +750,12 @@ function extractCidToFilenameMap_(rawContent) {
 }
 
 /**
- * Detects junk indicia ("or Current Resident" and "PRST STD") while ensuring
- * Presorted First-Class pieces are NOT flagged.
+ * Detects junk indicia ("or Current Resident", "PRST STD", and nonprofit
+ * indicia) while ensuring Presorted First-Class pieces are NOT flagged.
+ * A nonprofit indicia ("Non Profit Org", "Non-Profit") means Marketing
+ * Mail — nonprofit postage is a Marketing Mail rate — so it is junk the
+ * same way PRST STD is. The match needs the ORG or the hyphenated form,
+ * so a bare word "nonprofit" in prose does not flag a piece.
  *
  * @param {string} text
  * @return {Object}
@@ -714,6 +764,7 @@ function detectJunkIndicia_(text) {
   const source = String(text || '');
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
   const isPrstStd = /\b(?:PRST\s*STD|PRESORTED\s+STANDARD|STD\s+PRST)\b/i.test(source);
+  const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
   const isPresortedFirstClass = /\b(?:PRESORTED\s+FIRST[- ]?CLASS|PRST\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
 
   const reasons = [];
@@ -723,11 +774,15 @@ function detectJunkIndicia_(text) {
   if (isPrstStd && !isPresortedFirstClass) {
     reasons.push('PRST STD (Bulk Marketing Mail)');
   }
+  if (isNonprofit && !isPresortedFirstClass) {
+    reasons.push('Nonprofit (Marketing Mail)');
+  }
 
   return {
     isJunk: reasons.length > 0,
     isCurrentResident: isCurrentResident,
     isPrstStd: isPrstStd,
+    isNonprofit: isNonprofit,
     isPresortedFirstClass: isPresortedFirstClass,
     reasons: reasons
   };
@@ -867,6 +922,7 @@ function setOcrCache_(messageId, scanFilename, result) {
         isJunk: !!result.isJunk,
         isCurrentResident: !!result.isCurrentResident,
         isPrstStd: !!result.isPrstStd,
+        isNonprofit: !!result.isNonprofit,
         junkReasons: result.junkReasons || []
       }),
       OCR_CACHE_TTL_SECONDS
@@ -884,7 +940,7 @@ function setOcrCache_(messageId, scanFilename, result) {
  * @param {string} messageId
  * @param {string} scanFilename
  * @return {{senderName: string, returnAddress: string, isJunk: boolean,
- *     isCurrentResident: boolean, isPrstStd: boolean, junkReasons: string[]}|null}
+ *     isCurrentResident: boolean, isPrstStd: boolean, isNonprofit: boolean, junkReasons: string[]}|null}
  */
 function getOcrSenderHint_(messageId, scanFilename) {
   if (!messageId || !scanFilename) return null;
@@ -896,6 +952,7 @@ function getOcrSenderHint_(messageId, scanFilename) {
     isJunk: !!cached.isJunk,
     isCurrentResident: !!cached.isCurrentResident,
     isPrstStd: !!cached.isPrstStd,
+    isNonprofit: !!cached.isNonprofit,
     junkReasons: cached.junkReasons || []
   };
 }
@@ -908,7 +965,7 @@ function getOcrSenderHint_(messageId, scanFilename) {
  * @param {string} messageId
  * @param {string} scanFilename e.g. "2119620060-036.jpg"
  * @return {{text: string, returnAddress: string, matchedSender: string,
- *     isJunk: boolean, isCurrentResident: boolean, isPrstStd: boolean,
+ *     isJunk: boolean, isCurrentResident: boolean, isPrstStd: boolean, isNonprofit: boolean,
  *     junkReasons: string[], fromCache: boolean, error: string}}
  */
 function ocrScanByFilename_(messageId, scanFilename, identifySender) {
@@ -916,8 +973,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   if (cached) {
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
-    // cache. The digest card only reads the cache, so identification
-    // never runs from there.
+    // cache.
     if (identifySender && cached.text && !cached.matchedSender) {
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (cached.matchedSender) setOcrCache_(messageId, scanFilename, cached);
@@ -925,7 +981,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     return cached;
   }
 
-  var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, junkReasons: [], fromCache: false, error: '' };
+  var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], fromCache: false, error: '' };
   var message = GmailApp.getMessageById(messageId);
   var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
   for (var i = 0; i < attachments.length; i++) {
@@ -950,11 +1006,13 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     result.matchedSender = identifyOcrSender_(result.text);
   }
   // The junk-mail check runs on the OCR text too, not just the digest
-  // HTML: "or Current Resident" and PRST STD are printed on the envelope.
+  // HTML: "or Current Resident", PRST STD, and nonprofit indicia are
+  // printed on the envelope.
   var junk = detectJunkIndicia_(result.text);
   result.isJunk = junk.isJunk;
   result.isCurrentResident = junk.isCurrentResident;
   result.isPrstStd = junk.isPrstStd;
+  result.isNonprofit = junk.isNonprofit;
   result.junkReasons = junk.reasons;
   // Cache only successful runs; a failed run must not poison later taps.
   if (!result.error && result.text) {
@@ -1624,11 +1682,12 @@ function isUspsHouseSender_(name) {
 }
 
 function buildDigestCard_(digestData, messageMeta) {
-  // Enrich unnamed scans with confirmed OCR results from an earlier tap
-  // in this session: a distinctive-alias sender match gives the piece a
-  // real company name, and the OCR return address and junk indicia carry
-  // over too. Without this, the opt-out flow would use "Envelope Scan #N"
-  // as the company name.
+  // Enrich unnamed scans with confirmed OCR results — from an earlier
+  // Opt out tap, or from the auto-identify that runs when the digest
+  // opens (see identifyUnnamedScans_): a distinctive-alias sender match
+  // gives the piece a real company name, and the OCR return address and
+  // junk indicia carry over too. Without this, the opt-out flow would
+  // use "Envelope Scan #N" as the company name.
   for (let i = 0; i < digestData.mailpieces.length; i++) {
     const piece = digestData.mailpieces[i];
     if (!piece.isRealScan || piece.hasExplicitSender) continue;
@@ -1648,6 +1707,7 @@ function buildDigestCard_(digestData, messageMeta) {
       piece.isJunk = hint.isJunk;
       piece.isCurrentResident = hint.isCurrentResident;
       piece.isPrstStd = hint.isPrstStd;
+      piece.isNonprofit = hint.isNonprofit;
       piece.junkReasons = hint.junkReasons;
     }
   }
