@@ -1124,7 +1124,7 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   // Capital One returned its manage-email-preferences page and the
   // lookup never even tried to find an email.
   try {
-    const general = findGeneralContactEmailViaGemini_(apiKey, senderName);
+    const general = findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress);
     if (general && general.email && general.sourceUrl) {
       const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: (candidate && candidate.pageUrl) || '', message: '', cached: false };
       if (key) setLookupCache_(key, result);
@@ -1183,6 +1183,15 @@ function usableLookupUrl_(url, groundedUrls) {
  * instead, so the card can offer a draft — automation over exactness,
  * and the card still labels it "Found by search, not checked".
  *
+ * Several companies can share a name — the first version of this prompt
+ * asked for "Saber" and got info@thesabercompany.com, a different
+ * company (The Saber Company, Netherlands) instead of Saber Healthcare
+ * Group (saberhealth.com). So the prompt makes the return address the
+ * disambiguator, the way Google's Web Guide and AI Overview do: it
+ * searches the name together with the mailing address, identifies the
+ * company's official website first, and never returns an email from a
+ * different company that happens to share the name.
+ *
  * @param {string} apiKey
  * @param {string} senderName
  * @param {string} returnAddress
@@ -1193,12 +1202,17 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
     'Find a published email address for the company "' + senderName + '"' +
     (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') +
     ' to contact about stopping its physical mail. ' +
+    'Several companies can share a name. ' +
+    (returnAddress ? 'Use the mailing address to tell them apart: search for the company name together with the mailing address, and pick the company whose mail uses that return address, or whose published address matches it. ' : '') +
+    'First identify the company — its full name and its official website — and only then its email. ' +
+    'Never return an email from a different company that happens to share the name. ' +
     'Prefer an opt-out, privacy, or customer-service email. If the company publishes no opt-out email, ' +
     'return its best published general contact email instead — check the company\'s contact page and any ' +
     'broker/employer or provider contact page or contact sheet — contact sheets are often PDF files; ' +
     'an address published there is acceptable even if it is meant for brokers, employers, or providers rather than members. ' +
     'Reply with JSON only: {"email": "the email address or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
+    '"website": "the company\'s official website, or null", ' +
     '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
     'If no email is published anywhere, set email to null and say so — never invent an address. ' +
     'The opt-out page is for physical mail only, not unsubscribing from emails. ' +
@@ -1265,20 +1279,30 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
  * such as the Better Business Bureau profile (Capital One's
  * complaints@capitalone.com lives on BBB, not on capitalone.com).
  * Same "Found by search, not checked" label and source-URL gate as
- * the first pass.
+ * the first pass. Same disambiguation as the first pass too: several
+ * companies can share a name, so the return address — passed in here,
+ * not just in the first pass — is what tells them apart, and the model
+ * identifies the company's official website before its email.
  *
  * @param {string} apiKey
  * @param {string} senderName
+ * @param {string} returnAddress
  * @return {{email: string, sourceUrl: string, pageUrl: string}}
  */
-function findGeneralContactEmailViaGemini_(apiKey, senderName) {
+function findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress) {
   const prompt =
-    'Find the general contact email published on the website of the company "' + senderName + '". ' +
+    'Find the general contact email published on the website of the company "' + senderName + '"' +
+    (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') + '. ' +
+    'Several companies can share a name. ' +
+    (returnAddress ? 'Use the mailing address to tell them apart: search for the company name together with the mailing address, and pick the company whose mail uses that return address, or whose published address matches it. ' : '') +
+    'First identify the company — its full name and its official website — and only then its email. ' +
+    'Never return an email from a different company that happens to share the name. ' +
     'Look at the company\'s contact page, terms page, and about page, and any broker/employer contact sheet (often a PDF file) — the address is often a general one like questions@, info@, or contact@. ' +
     'If the company publishes no email address on its own website, a general contact email published on a reputable third-party page — for example the Better Business Bureau (BBB) profile for the company — is acceptable instead; say which page it is published on. ' +
     'Reply with JSON only: {"email": "the published email address, or null", ' +
-    '"sourceUrl": "the URL of the page the email is published on, or null"}. ' +
-    'If no email address is published anywhere, set both to null — never invent an address.';
+    '"sourceUrl": "the URL of the page the email is published on, or null", ' +
+    '"website": "the company\'s official website, or null"}. ' +
+    'If no email address is published anywhere, set email, sourceUrl, and website to null — never invent an address.';
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
