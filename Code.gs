@@ -32,37 +32,6 @@ const LOOKUP_MODEL = 'gemini-3.5-flash-lite';
 const LOOKUP_GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/' + LOOKUP_MODEL + ':generateContent';
 
-// The manifest's openLinkUrlPrefixes, mirrored here so the card only
-// renders a link the published add-on can actually open. There is no
-// match-all wildcard: the editor rejects "*" in openLinkUrlPrefixes —
-// every prefix must be a valid https:// URL with a full domain and a
-// non-empty path — so the list is the directory's known pages only.
-// test-allowlist-coverage.js asserts this list matches appsscript.json
-// exactly.
-const OPEN_LINK_URL_PREFIXES_ = [
-  'https://www.optoutprescreen.com/',
-  'https://www.dmachoice.org/',
-  'https://www.catalogchoice.org/',
-  'https://www.valpak.com/',
-  'https://www.save.com/',
-  'https://www.uline.com/',
-  'https://www.aarp.org/',
-  'https://www.spectrum.com/',
-  'https://www.directmail.com/mail_preference/',
-  'https://giantfoodstores.com/',
-  'https://amblerambulance.org/'
-];
-
-// Google's matching rule for openLinkUrlPrefixes: the URL is identical
-// to a prefix, or a child of it (starts with the prefix). Strict — no
-// www normalization, the published add-on matches the same way, so a
-// www form is not covered by a bare-host prefix.
-function linkCoveredByManifest_(url) {
-  const u = String(url || '');
-  if (!u) return false;
-  return OPEN_LINK_URL_PREFIXES_.some(function (p) { return u === p || u.indexOf(p) === 0; });
-}
-
 /**
  * Four major suppression/opt-out registries.
  */
@@ -1132,11 +1101,13 @@ function handleOpenHomepage(e) {
  * only fetch allowlisted URLs, and no allowlist can cover every
  * company's site. So every looked-up email is labeled "Found by search,
  * not checked", never "verified". The source and opt-out pages are shown
- * as buttons only when the manifest's openLinkUrlPrefixes covers them
- * (linkCoveredByManifest_); an uncovered page is left out entirely —
- * never plain text. The opt-out card tells the user to check the address
- * on the company's site before using it. Search results are cached for
- * 30 days; a saved result is shown again with the same "not checked" label.
+ * as buttons — the manifest's openLinkUrlPrefixes is just the match-all
+ * wildcard "*", so any company's page opens. A page is only shown when
+ * it is a well-formed https address the search actually cited
+ * (usableLookupUrl_); otherwise it is left out entirely, never plain
+ * text. The opt-out card tells the user to check the address on the
+ * company's site before using it. Search results are cached for 30 days;
+ * a saved result is shown again with the same "not checked" label.
  *
  * @param {string} senderName
  * @param {string} returnAddress
@@ -1912,20 +1883,12 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           'Found by search, not checked. The add-on did not check this address on the company\'s site.' +
           (result.cached ? ' (from your saved lookups)' : '')
         )
-      );
-    // The source page is a button only when the manifest's
-    // openLinkUrlPrefixes covers it — the editor rejects the match-all
-    // wildcard "*", so an uncovered page is left out, never plain text.
-    // The email and its draft button are unaffected: they work for any
-    // company, and the warning below still tells the user to check the
-    // address on the company's site first.
-    if (linkCoveredByManifest_(result.sourceUrl)) {
-      section.addWidget(
+      )
+      .addWidget(
         CardService.newTextButton()
           .setText('Open Source Page')
           .setOpenLink(CardService.newOpenLink().setUrl(result.sourceUrl))
       );
-    }
     if (result.pageUrl) {
       if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
         section.addWidget(
@@ -1933,15 +1896,13 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
             'Opt-out page: use the official opt-out form button above — it opens the same page.'
           )
         );
-      } else if (linkCoveredByManifest_(result.pageUrl)) {
+      } else {
         section.addWidget(
           CardService.newTextButton()
             .setText('Open Opt-Out Page')
             .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
         );
       }
-      // An uncovered opt-out page is left out silently here — the email
-      // and its draft are the point of this section.
     }
     section.addWidget(
         CardService.newTextParagraph().setText(
@@ -1971,9 +1932,8 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   if (result.status === 'page_only') {
     // The lookup page is the same page the card already opens with a
     // button above: point to that button instead of printing the same
-    // address twice. Otherwise it is a button only when the manifest's
-    // openLinkUrlPrefixes covers it — the editor rejects the match-all
-    // wildcard, so an uncovered page is left out, never plain text.
+    // address twice. Otherwise it is an "Open Opt-Out Page" button —
+    // the manifest's match-all wildcard covers any company's page.
     if (known && urlsMatch_(result.pageUrl, known.webUrl)) {
       cardBuilder.addSection(CardService.newCardSection()
         .setHeader('No published email — opt-out page found')
@@ -1982,7 +1942,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
             'No contact email is published for this company, but an official opt-out page was found. Use the official opt-out form button above — it opens the same page.'
           )
         ));
-    } else if (linkCoveredByManifest_(result.pageUrl)) {
+    } else {
       cardBuilder.addSection(CardService.newCardSection()
         .setHeader('No published email — opt-out page found')
         .addWidget(
@@ -1994,14 +1954,6 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           CardService.newTextButton()
             .setText('Open Opt-Out Page')
             .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
-        ));
-    } else {
-      cardBuilder.addSection(CardService.newCardSection()
-        .setHeader('No published email — opt-out page found')
-        .addWidget(
-          CardService.newTextParagraph().setText(
-            'No contact email is published for this company, but an official opt-out page was found. It can\'t be opened from the add-on — check the return address on the envelope.'
-          )
         ));
     }
     return result;
