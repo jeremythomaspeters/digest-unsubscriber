@@ -995,7 +995,7 @@ function handleOpenHomepage(e) {
  * it is a well-formed https address the search actually cited
  * (usableLookupUrl_); otherwise it is left out entirely, never plain
  * text. The opt-out card tells the user to check the address on the
- * company's site before using it. Search results are cached for 30 days;
+ * company's site before using it. Search results are cached for 7 days;
  * a saved result is shown again with the same "not checked" label.
  *
  * @param {string} senderName
