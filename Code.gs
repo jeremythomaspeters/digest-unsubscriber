@@ -1357,11 +1357,16 @@ function parseLookupJson_(text) {
 
 
 /**
- * Saved lookup results expire after 30 days: a saved email can go
- * stale, and a missing timestamp means the entry predates expiry
- * tracking, so it is treated as expired too.
+ * Saved lookup results expire after 7 days: a saved email can go stale
+ * (or turn out wrong), and there is no manual correction any more — the
+ * add-on never shows a manual email box — so a saved result must
+ * re-check itself automatically. A week is the balance: repeat
+ * mailpieces from the same sender within a week do not re-query, and a
+ * wrong saved result corrects itself within a week. A missing timestamp
+ * means the entry predates expiry tracking, so it is treated as expired
+ * too.
  */
-const LOOKUP_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const LOOKUP_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 function getLookupCache_(senderKey) {
   try {
