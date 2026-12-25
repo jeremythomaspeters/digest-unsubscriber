@@ -25,6 +25,12 @@ no USPS systems, no outside server.
   several seconds per image, and a Gmail add-on action can time out. OCR
   one scan, only when Jeremy taps Opt out on that scan.
 - Cache the result (see below), so reopening the same digest is instant.
+  Dec 25, 2026: a cached OCR result is re-matched against the current
+  directory on read — the first UHC tap cached a "no match" before the
+  UnitedHealthcare entry existed, and the 6-hour cache kept returning it.
+  The Opt out tap also runs OCR when the sender name is unknown even if
+  the return address is already known: the name is printed on the
+  envelope too.
 
 ## How it works (verified against Google's docs, Dec 16)
 
