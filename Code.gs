@@ -1205,7 +1205,11 @@ function usableLookupUrl_(url, groundedUrls) {
 /**
  * Calls the Gemini API (generateContent, Google Search grounding) for a
  * company's published contact email. Returns {email, sourceUrl, pageUrl}
- * with empty strings when the model reports nothing published.
+ * with empty strings when the model reports nothing published. Prefer an
+ * opt-out, privacy, or customer-service address; when the company
+ * publishes none, the best published general contact email is returned
+ * instead, so the card can offer a draft — automation over exactness,
+ * and the card still labels it "Found by search, not checked".
  *
  * @param {string} apiKey
  * @param {string} senderName
@@ -1214,9 +1218,13 @@ function usableLookupUrl_(url, groundedUrls) {
  */
 function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   const prompt =
-    'Find the published customer-service or opt-out contact email for the company "' + senderName + '"' +
+    'Find a published email address for the company "' + senderName + '"' +
     (returnAddress ? ' (mailing address on the envelope: ' + returnAddress + ')' : '') +
-    '. Reply with JSON only: {"email": "the email address or null", ' +
+    ' to contact about stopping its physical mail. ' +
+    'Prefer an opt-out, privacy, or customer-service email. If the company publishes no opt-out email, ' +
+    'return its best published general contact email instead — a privacy, customer-service, or ' +
+    'broker/employer contact address is acceptable. ' +
+    'Reply with JSON only: {"email": "the email address or null", ' +
     '"sourceUrl": "the URL of the page the email is published on, or null", ' +
     '"optOutPageUrl": "the URL of the official page for opting out of physical mail or postal mailings if no email is published, or null"}. ' +
     'If no email is published anywhere, set email to null and say so — never invent an address. ' +

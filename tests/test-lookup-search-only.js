@@ -14,7 +14,10 @@
 // button for it anymore, and the results land on the card itself.
 // A saved lookup is shown again with the same label — an old cached
 // result written when the add-on still fetched pages is never treated
-// as a verification.
+// as a verification. Dec 25, 2026: the prompt now accepts the best
+// published general contact email when the company publishes no
+// opt-out email, so the card can offer a draft — automation over
+// exactness, still labeled not checked.
 //
 // Run with: node tests/test-lookup-search-only.js
 const h = require('./harness');
@@ -42,6 +45,10 @@ check('fresh lookup returns found with email, source and opt-out page',
 check('fresh lookup fetches nothing but the Gemini API',
   stubs.urlFetchCalls.length === 1 &&
   stubs.urlFetchCalls[0].indexOf('generativelanguage.googleapis.com') !== -1);
+const promptSent = JSON.parse(stubs.urlFetchOptions[0].payload).contents[0].parts[0].text;
+check('lookup prompt accepts a general contact email when no opt-out email is published',
+  promptSent.indexOf('best published general contact email') !== -1 &&
+  promptSent.indexOf('broker/employer') !== -1);
 check('fresh lookup makes no fetch to the source or opt-out page',
   stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
 check('fresh found result is cached', h.getLookupCache_('acme') !== null &&
