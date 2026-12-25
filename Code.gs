@@ -1513,9 +1513,7 @@ function buildDigestCard_(digestData, messageMeta) {
         let junkText = '<font color="#D93025"><b>JUNK</b></font> — ' +
           escapeHtml_(piece.junkReasons.join('; ')) + '.';
         if (piece.isCurrentResident) {
-          junkText += ' <i>Note: Mail addressed to "or Current Resident" cannot be opted out of.</i>';
-        } else {
-          junkText += ' <i>Bulk Marketing Mail (PRST STD). Note: "or Current Resident" mail cannot be opted out of.</i>';
+          junkText += ' <i>Note: Mail addressed to you by name as "or Current Resident" can be opted out of through the national registries in the add-on\'s ⋮ menu.</i>';
         }
         mailSection.addWidget(CardService.newTextParagraph().setText(junkText));
       }
@@ -1994,7 +1992,7 @@ function buildSenderOptOutCard_(params) {
       CardService.newCardSection().addWidget(
         CardService.newTextParagraph().setText(
           '<font color="#D93025"><b>Heads up:</b></font> This mailpiece appears to be addressed to <b>"or Current Resident"</b>. ' +
-          'Carrier-route / Current Resident mail generally cannot be opted out of through standard suppression lists.'
+          'Mail addressed to you by name can be opted out of through the national registries in the add-on\'s ⋮ menu.'
         )
       )
     );

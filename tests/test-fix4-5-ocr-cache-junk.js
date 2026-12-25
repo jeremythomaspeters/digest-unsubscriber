@@ -38,6 +38,10 @@ function optOutCard(ocrText, scanFilename) {
 let card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773\nor Current Resident\nPRST STD');
 let text = allText(card);
 check('opt-out card warns about Current Resident mail from the OCR text', text.indexOf('or Current Resident') !== -1);
+check('opt-out card says Current Resident mail can be opted out of through the registries',
+  text.indexOf('can be opted out of through the national registries') !== -1);
+check('opt-out card never says Current Resident mail cannot be opted out of',
+  text.indexOf('cannot be opted out of') === -1);
 check('opt-out card still offers the Valpak match', card.header && card.header.title === 'Opt Out: Valpak');
 
 card = optOutCard('First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nPRESORTED FIRST-CLASS', '998877665544-012.jpg');
@@ -80,5 +84,7 @@ const digestCard = h.buildDigestCard_(digest, { messageId: 'msg-1', subject: 'Yo
 check('digest card shows the OCR-found JUNK badge',
   allText(digestCard).indexOf('JUNK') !== -1 &&
   allText(digestCard).indexOf('or Current Resident') !== -1);
+check('digest card says Current Resident mail can be opted out of through the registries',
+  allText(digestCard).indexOf('can be opted out of through the national registries') !== -1);
 
 finish('fixes 4 & 5 (OCR junk check, OCR cache)');
