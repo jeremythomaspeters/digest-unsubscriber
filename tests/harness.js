@@ -315,6 +315,8 @@ module.exports = {
   identifyOcrSender_,
   lookupCompanyEmail_,
   findGeneralContactEmailViaGemini_,
+  identifyUnnamedScans_,
+  ocrScanByFilename_,
   getLookupCache_,
   setLookupCache_,
   ocrScanByFilename_,
