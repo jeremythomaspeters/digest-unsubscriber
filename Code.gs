@@ -179,6 +179,15 @@ const KNOWN_SENDER_DIRECTORY = [
     webUrl: 'https://www.optoutprescreen.com/',
     mailingAddress: 'Capital One\nP.O. Box 85149\nRichmond, VA 23295-0001',
     notes: 'Pre-qualified credit offers: opt out at OptOutPrescreen.com (5 years online). Return address read from the Dec 18, 2026 envelope scan.'
+  },
+  {
+    aliases: ['unitedhealthcare', 'united healthcare', 'united health care', 'uhc'],
+    ocrAliases: ['united healthcare', 'unitedhealthcare', 'united health care'],
+    displayName: 'UnitedHealthcare',
+    email: '',
+    webUrl: '',
+    mailingAddress: 'UnitedHealthcare Privacy Office\nPO Box 1459\nMinneapolis, MN 55440-1459',
+    notes: 'No published opt-out email. Members can set mailing preferences in Account Settings on myuhc.com.'
   }
 ];
 
