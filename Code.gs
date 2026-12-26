@@ -401,12 +401,17 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
   const totalMailpiecesRaw = extractSpanTextByIdPrefix_(cleanedHtml, 'total-mailpieces');
 
   // Packages are not tracked at all: no count, no tracking numbers, no
-  // Packages section. The shipper/tracking HTML in a digest is ignored —
-  // except for one trap: an outbound package block carries a "FROM:"
-  // line followed by the tracking-number link, which the fallback FROM
-  // regex below would read as a sender name. That is guarded by
-  // looksLikeTrackingNumber_ instead of by bounding the mail section.
-  const mailHtml = cleanedHtml;
+  // Packages section. The digest puts everything package-shaped after
+  // the mail section (<!-- END MAIL SECTION --><!-- START PACKAGES
+  // SECTION --><div id="packages-section">), so the mail parse stops
+  // there: a package shipper's "FROM:" line (e.g. "FROM: POSTAL
+  // UNIFORMS DIRECT / GALLS" in the Oct 1, 2026 digest, which has 0
+  // mailpieces) must not become a mailpiece. The tracking-number guard
+  // below stays as a second line of defence for any FROM-like text
+  // that slips through (e.g. an outbound block outside the packages
+  // section).
+  const packagesAt = cleanedHtml.search(/id=["']packages-section["']/i);
+  const mailHtml = packagesAt === -1 ? cleanedHtml : cleanedHtml.slice(0, packagesAt);
 
   // 3. Collect anchor tokens in document order: FROM headings and mailpiece images
   const tokens = [];
@@ -2703,9 +2708,10 @@ function getSampleDigestHtml_() {
     '    <img src="cid:778899001122-058.jpg" alt="Mailpiece Scan">',
     '  </td></tr>',
     '</table>',
-    '<div class="packages">',
-    '  <p>Shipper: <span id="pra-shipper-name-id">USPS Ground Advantage</span></p>',
-    '  <p>Tracking: <span id="pra-tracking-number-id">9400111899223344556677</span></p>',
+    '<!-- END MAIL SECTION --><!-- START PACKAGES SECTION -->',
+    '<div id="packages-section" style="display: block">',
+    '  <p>FROM: <b><span id="pra-shipper-name-id">USPS Ground Advantage</span></b></p>',
+    '  <p>Tracking: <a href="#">9400111899223344556677</a></p>',
     '</div>',
     '</body></html>'
   ].join('\n');
