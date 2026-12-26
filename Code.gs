@@ -1035,7 +1035,12 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
  * separately first: the sender's P.O. Box (else a street address), then
  * the first city/state/ZIP after it, with the result built from just
  * those two parts. The P.O. Box is preferred because the recipient's
- * street address can appear on the same scan. Falls back to the
+ * street address can appear on the same scan. Candidates are tried in
+ * reading order — the return address sits at the top of the envelope —
+ * and a street number may be spelled out ("One CVS Drive"). A candidate
+ * that is the user's own saved address is skipped: the return address
+ * is the sender's, never the recipient's. When nothing else is found
+ * the answer is '' rather than the user's own address. Falls back to the
  * parser's pattern for clean text and for street addresses without a
  * recognized suffix.
  *
@@ -1045,29 +1050,69 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
  */
 function extractReturnAddressFromOcrText_(text) {
   var clean = String(text || '');
-  var anchor = clean.match(/P\.?\s*O\.?\s*Box\s+\d+/i);
-  var anchorIndex = -1;
-  var anchorText = '';
-  if (anchor) {
-    anchorIndex = anchor.index;
-    anchorText = anchor[0];
-  } else {
-    var street = clean.match(/\b\d{1,6}\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i);
-    if (street) {
-      anchorIndex = street.index;
-      anchorText = street[0];
-    }
+  var own = ownAddressParts_();
+  // Every address-shaped anchor in the text: P.O. Boxes first, then
+  // street addresses, each in reading order — including a street whose
+  // number is spelled out ("One CVS Drive" has no leading digit, so the
+  // old first-match street pattern skipped the return address entirely
+  // and fell through to the recipient's address). A P.O. Box is
+  // preferred because the recipient's street address can appear on the
+  // same scan. A candidate that is the user's own address is skipped,
+  // and when nothing else is found the answer is '' rather than the
+  // user's own address.
+  var anchors = [];
+  var m;
+  var poBoxRe = /P\.?\s*O\.?\s*Box\s+\d+/gi;
+  while ((m = poBoxRe.exec(clean)) !== null) {
+    anchors.push({ index: m.index, text: m[0] });
   }
-  if (anchorIndex !== -1) {
-    var rest = clean.substring(anchorIndex + anchorText.length, anchorIndex + anchorText.length + 500);
+  var streetRe = /\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/gi;
+  var streetAnchors = [];
+  while ((m = streetRe.exec(clean)) !== null) {
+    streetAnchors.push({ index: m.index, text: m[0] });
+  }
+  streetAnchors.sort(function (a, b) { return a.index - b.index; });
+  anchors = anchors.concat(streetAnchors);
+  for (var i = 0; i < anchors.length; i++) {
+    var rest = clean.substring(anchors[i].index + anchors[i].text.length, anchors[i].index + anchors[i].text.length + 500);
     // The city name stays on one line: allowing newlines here would let
     // it swallow the background print sitting above the real city.
     var city = rest.match(/([A-Za-z][A-Za-z. ]{1,30}),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
-    if (city) {
-      return normalizeWhitespace_(anchorText) + ', ' + normalizeWhitespace_(city[1]) + ', ' + city[2] + ' ' + city[3];
-    }
+    if (!city) continue;
+    var addr = normalizeWhitespace_(anchors[i].text) + ', ' + normalizeWhitespace_(city[1]) + ', ' + city[2] + ' ' + city[3];
+    if (!isOwnAddress_(addr, own)) return addr;
   }
-  return extractReturnAddress_('', text);
+  var fallback = extractReturnAddress_('', text);
+  if (fallback && !isOwnAddress_(fallback, own)) return fallback;
+  return '';
+}
+
+// The user's own saved mailing address, as the parts the return-address
+// extractor can compare: the leading street number and the ZIP (5-digit
+// base, so a ZIP+4 still matches a plain ZIP). Null when nothing is
+// saved — then nothing is skipped.
+function ownAddressParts_() {
+  var saved = '';
+  try { saved = getUserProfile_().address || ''; } catch (e) { saved = ''; }
+  var numMatch = String(saved).match(/\b(\d{1,6})\b/);
+  var zipMatch = String(saved).match(/\b(\d{5})(?:-\d{4})?\b/);
+  if (!numMatch || !zipMatch) return null;
+  return { number: numMatch[1], zip: zipMatch[1] };
+}
+
+// True when a candidate address is the user's own delivery address:
+// same ZIP (5-digit base) and same leading street number. The return
+// address is the sender's, never the recipient's, so the extractor must
+// never return the user's own address as the sender's return address.
+// A candidate with no leading number (a P.O. Box, or a spelled-out
+// number like "One") is never treated as the user's own on ZIP alone:
+// a local sender can share the 5-digit ZIP.
+function isOwnAddress_(candidate, own) {
+  if (!own) return false;
+  var zipMatch = String(candidate || '').match(/\b(\d{5})(?:-\d{4})?\b/);
+  if (!zipMatch || zipMatch[1] !== own.zip) return false;
+  var numMatch = String(candidate || '').match(/^\s*(\d{1,6})\b/);
+  return !!numMatch && numMatch[1] === own.number;
 }
 
 
