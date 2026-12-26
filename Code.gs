@@ -1679,6 +1679,7 @@ function isUspsHouseSender_(name) {
   const n = String(name || '').trim().toLowerCase().replace(/\./g, '');
   return n === 'usps' ||
     n === 'usps postal store' ||
+    n === 'usps informed delivery' ||
     n === 'informed delivery' ||
     n === 'us postal service' ||
     n === 'us postal inspection service' ||
