@@ -1716,12 +1716,21 @@ function buildDigestCard_(digestData, messageMeta) {
   // ride-along ad art, not a piece of mail, and neither is a promo from
   // USPS itself (e.g. the Postal Inspection Service holiday-safety ad,
   // the Postal Store ad). They used to render with a note instead of an
-  // Opt out button; now they are dropped from the list entirely, so both
-  // the subtitle count and the header count below are the
-  // visible-mailpiece count — not USPS's count from the digest HTML,
-  // which counts the ad as a mailpiece.
+  // Opt out button; now they are dropped from the list entirely, so the
+  // subtitle count is the visible-mailpiece count — not USPS's count
+  // from the digest HTML, which counts the ad as a mailpiece.
+  //
+  // A real envelope scan is never dropped as a house ad, even when it
+  // is from USPS itself: a First-Class letter from the Postmaster is
+  // mail addressed to him, not a promo. (Nov 13, 2026: the digest's one
+  // real piece was a First-Class letter from the Ambler Postmaster, and
+  // the auto-identify named it "United States Postal Service" — the old
+  // filter dropped it and the card read "0 mailpieces".) A house sender
+  // is dropped only when the piece is ad art, i.e. not a real scan.
   const visibleMailpieces = digestData.mailpieces.filter(function (piece) {
-    return piece.senderName !== 'Advertiser Campaign' && !isUspsHouseSender_(piece.senderName);
+    if (piece.senderName === 'Advertiser Campaign') return false;
+    if (!piece.isRealScan && isUspsHouseSender_(piece.senderName)) return false;
+    return true;
   });
 
   // The subtitle count is the visible count, for the same reason: USPS's
