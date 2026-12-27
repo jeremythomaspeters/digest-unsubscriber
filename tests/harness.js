@@ -162,6 +162,7 @@ global.CacheService = {
 const urlPages = new Map(); // url -> { code, text }
 let geminiReply = null; // { email, sourceUrl, optOutPageUrl } or null (no candidate)
 let identifyReply = null; // { companyName } or null, or a function (promptText) => reply
+let summaryReply = null; // plain summary text, or a function (promptText) => text
 let geminiGroundingUrls = []; // URLs Google Search cited for the reply
 let geminiCalls = 0;
 const urlFetchCalls = [];
@@ -180,6 +181,21 @@ global.UrlFetchApp = {
       if (promptText.indexOf('Identify the company that sent this piece of physical mail') !== -1) {
         const reply = typeof identifyReply === 'function' ? identifyReply(promptText) : identifyReply;
         const text = reply ? JSON.stringify(reply) : 'No company is named in this text.';
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({
+            candidates: [{ content: { parts: [{ text }] } }],
+          }),
+        };
+      }
+      // Mail summary (vision call): the prompt text is parts[0] and the
+      // envelope scans follow as inline_data image parts. The reply is
+      // plain summary text, not JSON — return it verbatim, not
+      // JSON.stringify'd, so the code under test reads the same text
+      // Gemini would return in production.
+      if (promptText.indexOf('These are incoming mail envelopes.') !== -1) {
+        const reply = typeof summaryReply === 'function' ? summaryReply(promptText) : summaryReply;
+        const text = reply || 'No summary returned.';
         return {
           getResponseCode: () => 200,
           getContentText: () => JSON.stringify({
@@ -245,6 +261,12 @@ global.ScriptApp = {
   getOAuthToken: () => 'fake-token',
 };
 
+// --- Utilities stub (base64 for scan bytes; Code.gs has no other use
+// of Utilities under test) ---
+global.Utilities = {
+  base64Encode: (bytes) => Buffer.from(bytes).toString('base64'),
+};
+
 global.Logger = { log: () => {} };
 
 // --- Load Code.gs ---
@@ -294,6 +316,8 @@ module.exports = {
     set geminiReply(v) { geminiReply = v; },
     get identifyReply() { return identifyReply; },
     set identifyReply(v) { identifyReply = v; },
+    get summaryReply() { return summaryReply; },
+    set summaryReply(v) { summaryReply = v; },
     get geminiGroundingUrls() { return geminiGroundingUrls; },
     set geminiGroundingUrls(v) { geminiGroundingUrls = v; },
     get geminiCalls() { return geminiCalls; },
@@ -364,4 +388,11 @@ module.exports = {
   handleOpenRegistriesCard,
   handleOpenLookupCard,
   handleOpenMailingAddressCard,
+  summarizeMailScans_,
+  summarizeScansViaGemini_,
+  getSummaryCache_,
+  setSummaryCache_,
+  buildMailSummaryCard_,
+  handleSummarizeMailClick,
+  handleBackToDigest,
 };

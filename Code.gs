@@ -2185,7 +2185,296 @@ function buildDigestCard_(digestData, messageMeta) {
   }
   card.addSection(mailSection);
 
+  // One Gemini call over the day's scans, instead of one per scan:
+  // "Summarize today's mail" sends the visible envelope scans to
+  // Gemini as image parts and shows the short summary it returns.
+  // Shown only when at least one visible piece has a real scan to
+  // send — an ads-only digest has nothing to summarize.
+  const scannable = visibleMailpieces.filter(function (piece) {
+    return piece.isRealScan && piece.scanFilename;
+  });
+  if (scannable.length > 0) {
+    const summarySection = CardService.newCardSection();
+    summarySection.addWidget(
+      CardService.newButtonSet()
+        .addButton(
+          CardService.newTextButton()
+            .setText("Summarize today's mail")
+            .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+            .setOnClickAction(
+              CardService.newAction()
+                .setFunctionName('handleSummarizeMailClick')
+                .setParameters({
+                  messageId: String(messageMeta.messageId || ''),
+                  scanFilenames: scannable.map(function (piece) { return piece.scanFilename; }).join(',')
+                })
+            )
+        )
+    );
+    card.addSection(summarySection);
+  }
+
   return card.build();
+}
+
+/**
+ * Summarizes one digest's mail in a single Gemini vision call: the
+ * visible envelope scans go in as image parts, and Gemini identifies
+ * the sender and recipient of each envelope and summarizes the mail
+ * at about 100 characters per piece — the Home Assistant Mail-and-Packages
+ * "grid image" idea, without building a literal PNG grid (Apps
+ * Script has no image library, so multiple image parts in one call
+ * are the equivalent). The summary is cached for 6 hours per message,
+ * mirroring the OCR cache, so repeat taps are free.
+ *
+ * @param {string} messageId
+ * @param {string[]} scanFilenames Scan filenames from the digest card.
+ * @return {{status: string, summary: string, message: string, cached: boolean}}
+ *   status: 'found' | 'no_key' | 'no_scans' | 'error'
+ */
+function summarizeMailScans_(messageId, scanFilenames) {
+  if (messageId) {
+    const cached = getSummaryCache_(messageId);
+    if (cached) {
+      return { status: 'found', summary: cached, message: '', cached: true };
+    }
+  }
+
+  const apiKey = getLookupApiKey_();
+  if (!apiKey) {
+    return { status: 'no_key', summary: '', message: '', cached: false };
+  }
+
+  // Gather the scans from the open message's attachments, matched by
+  // filename the same way the OCR path does. A scan with no matching
+  // attachment is skipped silently — the summary covers what is there.
+  const images = [];
+  try {
+    const message = GmailApp.getMessageById(messageId);
+    const attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
+    const byName = {};
+    for (let i = 0; i < attachments.length; i++) {
+      const name = String(attachments[i].getName() || '').toLowerCase();
+      if (name) byName[name] = attachments[i];
+    }
+    const wanted = scanFilenames || [];
+    for (let j = 0; j < wanted.length; j++) {
+      const att = byName[String(wanted[j] || '').toLowerCase()];
+      if (!att) continue;
+      try {
+        const bytes = att.getBytes();
+        if (!bytes || !bytes.length) continue;
+        images.push({
+          mimeType: att.getContentType() || 'image/jpeg',
+          base64: Utilities.base64Encode(bytes)
+        });
+      } catch (err) {
+        Logger.log('Summary scan skipped: ' + err);
+      }
+    }
+  } catch (err) {
+    return { status: 'error', summary: '', message: 'Could not read the digest scans: ' + err.message, cached: false };
+  }
+
+  if (images.length === 0) {
+    return { status: 'no_scans', summary: '', message: '', cached: false };
+  }
+
+  let summary;
+  try {
+    summary = summarizeScansViaGemini_(apiKey, images);
+  } catch (err) {
+    return { status: 'error', summary: '', message: 'Gemini summary failed: ' + err.message, cached: false };
+  }
+  if (!summary) {
+    return { status: 'error', summary: '', message: 'Gemini returned no summary.', cached: false };
+  }
+
+  if (messageId) setSummaryCache_(messageId, summary);
+  return { status: 'found', summary: summary, message: '', cached: false };
+}
+
+/**
+ * One Gemini vision call over the given envelope scans: the prompt
+ * text plus one inline image part per scan. Plain text in, plain
+ * text out — no Search grounding, the envelopes are the source.
+ *
+ * @param {string} apiKey
+ * @param {{mimeType: string, base64: string}[]} images
+ * @return {string} The summary text, or ''.
+ */
+function summarizeScansViaGemini_(apiKey, images) {
+  const prompt =
+    'These are incoming mail envelopes. ' +
+    '1. Identify the sender and recipient for each piece of mail visible. ' +
+    '2. Group the mail by recipient if there are multiple household members. ' +
+    '3. Keep each piece to one short line (sender — recipient), about 100 characters per piece. ' +
+    'Reply with the summary text only.';
+
+  const parts = [{ text: prompt }];
+  for (let i = 0; i < images.length; i++) {
+    parts.push({
+      inline_data: {
+        mime_type: images[i].mimeType,
+        data: images[i].base64
+      }
+    });
+  }
+
+  const payload = {
+    contents: [{ parts: parts }]
+  };
+
+  const response = UrlFetchApp.fetch(LOOKUP_GEMINI_URL + '?key=' + encodeURIComponent(apiKey), {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200) {
+    throw new Error('Gemini API returned HTTP ' + code);
+  }
+
+  const data = JSON.parse(response.getContentText() || '{}');
+  const candidate = (data.candidates && data.candidates[0]) || {};
+  const text = ((candidate.content && candidate.content.parts) || [])
+    .map(function (p) { return p.text || ''; }).join('\n');
+  return normalizeWhitespace_(text);
+}
+
+// A digest summary lives in the per-user cache for 6 hours, like an
+// OCR result: same key shape, same TTL, same best-effort rule — a
+// cache failure must not break the tap.
+function summaryCacheKey_(messageId) {
+  return 'DU_SUMMARY_' + messageId;
+}
+
+function getSummaryCache_(messageId) {
+  try {
+    const raw = CacheService.getUserCache().get(summaryCacheKey_(messageId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.summary) return parsed.summary;
+  } catch (err) { /* fall through and re-summarize */ }
+  return null;
+}
+
+function setSummaryCache_(messageId, summary) {
+  try {
+    CacheService.getUserCache().put(
+      summaryCacheKey_(messageId),
+      JSON.stringify({ summary: summary }),
+      OCR_CACHE_TTL_SECONDS
+    );
+  } catch (err) {
+    // Cache is best-effort; a failure here must not break the tap.
+  }
+}
+
+/**
+ * Builds the card that shows one digest's mail summary: the returned
+ * text, or the key notice, the no-scans note, or the error — with a
+ * way back to the digest card underneath.
+ *
+ * @param {{status: string, summary: string, message: string, cached: boolean}} result
+ * @return {CardService.Card}
+ */
+function buildMailSummaryCard_(result) {
+  const card = CardService.newCardBuilder()
+    .setHeader(
+      CardService.newCardHeader()
+        .setTitle("Today's Mail")
+        .setSubtitle('Summary of this digest')
+    );
+
+  const section = CardService.newCardSection();
+
+  if (result.status === 'found') {
+    section.addWidget(
+      CardService.newTextParagraph().setText(escapeHtml_(result.summary))
+    );
+    if (result.cached) {
+      section.addWidget(
+        CardService.newTextParagraph().setText('<i>From your saved summary.</i>')
+      );
+    }
+  } else if (result.status === 'no_key') {
+    section.addWidget(
+      CardService.newTextParagraph().setText(
+        'Summarizing mail needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on summarizes your mail.'
+      )
+    );
+    section.addWidget(
+      CardService.newTextButton()
+        .setText('Open Email Lookup')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleOpenLookupCard'))
+    );
+  } else if (result.status === 'no_scans') {
+    section.addWidget(
+      CardService.newTextParagraph().setText('No envelope scans to summarize in this digest.')
+    );
+  } else {
+    section.addWidget(
+      CardService.newTextParagraph().setText(result.message || 'Could not summarize this digest.')
+    );
+  }
+
+  section.addWidget(
+    CardService.newTextButton()
+      .setText('Back to digest')
+      .setOnClickAction(CardService.newAction().setFunctionName('handleBackToDigest'))
+  );
+
+  card.addSection(section);
+  return card.build();
+}
+
+/**
+ * Handler for the digest card's "Summarize today's mail" button:
+ * runs the summary and pushes the summary card on top of the digest
+ * card, so the digest is one tap back.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleSummarizeMailClick(e) {
+  const params = (e && e.parameters) || {};
+  const messageId = String(params.messageId || '');
+  const scanFilenames = String(params.scanFilenames || '')
+    .split(',')
+    .map(function (s) { return s.trim(); })
+    .filter(function (s) { return !!s; });
+
+  const accessToken = getGmailAccessToken_(e);
+  if (accessToken) {
+    GmailApp.setCurrentMessageAccessToken(accessToken);
+  }
+
+  let result;
+  try {
+    result = summarizeMailScans_(messageId, scanFilenames);
+  } catch (err) {
+    result = { status: 'error', summary: '', message: 'Summary failed: ' + err.message, cached: false };
+  }
+
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(buildMailSummaryCard_(result)))
+    .build();
+}
+
+/**
+ * Handler for the summary card's "Back to digest" button: pops the
+ * summary card, revealing the digest card underneath.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleBackToDigest(e) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().popCard())
+    .build();
 }
 
 /**
