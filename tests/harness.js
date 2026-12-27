@@ -314,6 +314,7 @@ module.exports = {
   identifySenderViaGemini_,
   identifyOcrSender_,
   isShortTokenName_,
+  isOverlongName_,
   senderNameFromReturnAddress_,
   senderAddressKey_,
   rememberSenderByAddress_,
