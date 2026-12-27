@@ -44,6 +44,7 @@ check('long-form designators become their abbreviations',
 check('designators that need no range stay on their own',
   h.standardizeSecondaryUnit_('FRNT') === 'FRNT'
   && h.standardizeSecondaryUnit_('REAR') === 'REAR'
+  && h.standardizeSecondaryUnit_('SIDE') === 'SIDE'
   && h.standardizeSecondaryUnit_('UPPR') === 'UPPR');
 check('a pound sign becomes APT when the designation is known',
   h.standardizeSecondaryUnit_('# 4') === 'APT 4');

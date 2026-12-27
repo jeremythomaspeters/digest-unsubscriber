@@ -2568,7 +2568,7 @@ function buildAddressFormCard_(params) {
       CardService.newTextInput()
         .setFieldName('apartment')
         .setTitle('Secondary Unit Designator')
-        .setHint('e.g. APT C4, STE 200, UNIT 5')
+        .setHint('e.g. APT C4, STE 200, UNIT 5, REAR, SIDE')
         .setValue(addressParts.apartment)
     )
     .addWidget(
