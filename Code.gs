@@ -981,6 +981,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // cache.
     if (identifySender && cached.text && !cached.matchedSender) {
       cached.matchedSender = identifyOcrSender_(cached.text);
+      if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
       if (cached.matchedSender) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
@@ -1009,6 +1010,12 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   // the user for it instead.
   if (identifySender && result.text) {
     result.matchedSender = identifyOcrSender_(result.text);
+    // Gemini says "never guess" when the text names no company — a
+    // processing center is not a company to it — so the name stays
+    // blank even though the return address block names the sender.
+    // Fall back to the organization line above the return address on
+    // the envelope itself.
+    if (!result.matchedSender) result.matchedSender = senderNameFromReturnAddress_(result.text);
   }
   // The junk-mail check runs on the OCR text too, not just the digest
   // HTML: "or Current Resident", PRST STD, and nonprofit indicia are
@@ -1542,6 +1549,87 @@ function identifyOcrSender_(ocrText) {
     Logger.log('Sender identification failed: ' + err);
     return '';
   }
+}
+
+// Envelope print that is never the sender's name, even when it sits
+// above the return address: postage and handling lines.
+const NON_NAME_LINES_ = [
+  /presorted/i, /first-class/i, /first class/i, /u\.?s\.? postage paid/i,
+  /postage paid/i, /addressee/i, /return service requested/i,
+  /address service requested/i, /do not remit/i, /non-profit/i,
+  /nonprofit/i, /prst std/i, /presort/i
+];
+
+/**
+ * Fallback sender name when Gemini names no company: the organization
+ * name printed above the return address on the envelope itself, up to
+ * two lines ("COMMUNITY AMBULANCE" / "ASSOCIATION OF AMBLER"). The
+ * return address block is the sender's address, so the lines above it
+ * are the sender's name as printed — e.g. "MAIL PROCESSING CENTER"
+ * above "PO Box 600, Oaks, PA 19456-0600". Department, attention,
+ * mail-code, and street lines between the name and the address are
+ * skipped, as are postage/handling print, code and date lines, and the
+ * recipient's own name. Returns '' when no such lines exist, so the
+ * card keeps asking the user for the name instead of showing a guess.
+ * Needs no API key: it reads the envelope text directly.
+ *
+ * @param {string} ocrText
+ * @return {string} The sender name in title case, or ''.
+ */
+function senderNameFromReturnAddress_(ocrText) {
+  var clean = String(ocrText || '');
+  var anchor = clean.match(/P\.?\s*O\.?\s*Box\s+\d+/i);
+  var anchorIndex = -1;
+  if (anchor) {
+    anchorIndex = anchor.index;
+  } else {
+    var street = clean.match(/\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i);
+    if (street) anchorIndex = street.index;
+  }
+  if (anchorIndex === -1) return '';
+  var ownName = '';
+  try { ownName = (getUserProfile_().name || '').trim().toLowerCase(); } catch (e) { ownName = ''; }
+  // Walk up from the anchor collecting the organization name, which
+  // can span two lines ("COMMUNITY AMBULANCE" / "ASSOCIATION OF
+  // AMBLER"). Department, attention, mail-code, and street lines
+  // between the name and the anchor are skipped, not collected; the
+  // walk stops at the first line that is neither skippable nor a name.
+  var lines = clean.substring(0, anchorIndex).split('\n');
+  var collected = [];
+  for (var i = lines.length - 1; i >= 0 && collected.length < 2; i--) {
+    var line = normalizeWhitespace_(lines[i] || '');
+    if (!line) continue;
+    if (/^(dept\.?|department|attn:?|attention|mail code)\b/i.test(line)) continue;
+    if (/\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i.test(line)) continue;
+    if (/[0-9]/.test(line)) break;
+    if (line.length < 3 || !/[A-Za-z]{2}/.test(line)) break;
+    if (ownName && line.toLowerCase() === ownName) break;
+    var isPrint = false;
+    for (var j = 0; j < NON_NAME_LINES_.length; j++) {
+      if (NON_NAME_LINES_[j].test(line)) { isPrint = true; break; }
+    }
+    if (isPrint) break;
+    collected.unshift(line);
+  }
+  if (!collected.length) return '';
+  return toTitleCase_(collected.join(' '));
+}
+
+// "MAIL PROCESSING CENTER" -> "Mail Processing Center". OCR text is
+// all caps, so every word is lowercased first except a short list of
+// abbreviations that stay uppercase, and small words (of, the, and)
+// that stay lowercase unless they start the name.
+function toTitleCase_(line) {
+  var keepUpper = { 'LLC': true, 'LP': true, 'LLP': true, 'INC': true, 'USA': true, 'US': true };
+  var keepLower = { 'a': true, 'an': true, 'the': true, 'of': true, 'for': true, 'and': true, 'or': true, 'in': true, 'on': true, 'at': true, 'to': true, 'by': true, 'with': true };
+  var words = String(line || '').split(/\s+/);
+  return words.map(function (word, idx) {
+    var upper = word.toUpperCase();
+    if (keepUpper[upper]) return upper;
+    var lower = word.toLowerCase();
+    if (idx > 0 && keepLower[lower]) return lower;
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }).join(' ');
 }
 
 /**

@@ -88,14 +88,16 @@ h.identifyUnnamedScans_('msg-ai-3', {
 });
 check('named scans and campaign pieces are not OCRed', stubs.driveCreateCalls === 0);
 
-// No API key: the name stays blank, but the return address and junk
-// flags still land.
+// No API key: Gemini cannot run, but the fallback reads the name off
+// the envelope itself, so the name still lands — only the email lookup
+// needs the key. The junk flags still land too.
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 stubs.ocrText = AMBULANCE_OCR;
 stubs.driveCreateCalls = 0;
 h.identifyUnnamedScans_('msg-ai-4', unnamedDigest(['1031584434-036.jpg']));
 const noKeyHint = h.getOcrSenderHint_('msg-ai-4', '1031584434-036.jpg');
-check('without a key the name stays blank', noKeyHint && noKeyHint.senderName === '');
+check('without a key the name comes from the return address block',
+  noKeyHint && noKeyHint.senderName === 'Community Ambulance Association of Ambler');
 check('without a key the junk flags still land',
   noKeyHint && noKeyHint.isJunk === true && noKeyHint.isNonprofit === true);
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
