@@ -59,8 +59,7 @@ If you choose to enter it, the add-on stores:
 That information is stored in Google Apps Script UserProperties, inside your
 own Google account. It is never sent to any external server, except that
 your API key is sent to Google's Gemini API when the add-on calls it (see
-below). Your saved name and mailing address are removed from any envelope
-text sent to Gemini first, so they are not part of what is sent.
+below). The add-on tries to remove your saved name and mailing address from any envelope text sent to Gemini first, so they are not part of what is sent.
 
 ## Information the add-on reads
 
@@ -70,7 +69,7 @@ inside your Google account to build the card you see. It is not shared with
 anyone, or stored outside your account. One exception: when a digest opens,
 text read from envelope scans is sent to Google's Gemini API to identify the
 sender, once your Gemini API key, name, and mailing address are all saved —
-your saved name and address are removed from that text first, but it may
+the add-on tries to remove your saved name and address from that text first, but it may
 include other names on the mail. If any of the three is missing, Gemini is
 not called at all.
 
@@ -85,8 +84,7 @@ the digest did not name the sender, the OCR text is also sent to
 Google's Gemini API (using your own API key, see below) to identify the
 company that sent the envelope — no company names are stored in the
 add-on itself. That only happens once your Gemini API key, name, and
-mailing address are all saved: your saved name and address are removed
-from the text first, but it may include other names on the mail. The
+mailing address are all saved: the add-on tries to remove your saved name and address from the text first, but it may include other names on the mail. The
 same identification also runs when a digest opens, for scans the digest
 did not name. The image is never sent to any third-party service. If
 the scan cannot be read, the opt-out card says so instead of silently

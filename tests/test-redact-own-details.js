@@ -42,7 +42,10 @@ check('truncated remnant after the street goes with the address',
 check('city, state, and ZIP alone are not removed',
   h.redactOwnDetailsFromOcrText_('Meet us in Springfield, IL 62701') === 'Meet us in Springfield, IL 62701');
 check('a different unit at the same street number is not removed',
-  h.redactOwnDetailsFromOcrText_('123 Main St APT 9, Springfield, IL 62701') === '123 Main St APT 9, Springfield, IL 62701');
+  // APT 9 is a one-confusion misread of the saved APT 4, so it is
+  // removed as a near-miss (see below); APT 7 is far enough away
+  // to prove a genuinely different unit is left alone.
+  h.redactOwnDetailsFromOcrText_('123 Main St APT 7, Springfield, IL 62701') === '123 Main St APT 7, Springfield, IL 62701');
 check('a different street number is not removed',
   h.redactOwnDetailsFromOcrText_('124 Main St Apt 4, Springfield, IL 62701') === '124 Main St Apt 4, Springfield, IL 62701');
 check('a sender return address in the same text is left alone',
@@ -56,6 +59,90 @@ check('nothing saved means nothing is removed',
     stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
     stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
     return out === 'Alex Taylor Morgan\n123 Main St Apt 4';
+  })());
+
+// --- stripping: the five new cases ---
+// (a) Misread apartment number: a unit one OCR confusion from the
+// saved APT 4 is treated as a misread of it.
+check('a unit misread as a lookalike digit is removed',
+  h.redactOwnDetailsFromOcrText_('123 Main St APT 9, Springfield, IL 62701') === '' &&
+  h.redactOwnDetailsFromOcrText_('ACME\n123 Main St 9\nSpringfield') === 'ACME Springfield');
+check('misread units with more digits: lookalikes, dropped and added digits',
+  (function () {
+    stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 158, Springfield, IL 62701');
+    try {
+      return h.redactOwnDetailsFromOcrText_('123 Main St APT I58, Springfield, IL 62701') === '' && // 1 read as I
+        h.redactOwnDetailsFromOcrText_('123 Main St APT 1S8, Springfield, IL 62701') === '' && // 5 read as S
+        h.redactOwnDetailsFromOcrText_('123 Main St APT 15B, Springfield, IL 62701') === '' && // 8 read as B
+        h.redactOwnDetailsFromOcrText_('123 Main St APT 58, Springfield, IL 62701') === '' && // 1 dropped
+        h.redactOwnDetailsFromOcrText_('123 Main St APT 1158, Springfield, IL 62701') === ''; // 1 added
+    } finally {
+      stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+    }
+  })());
+check('a zero misread as the letter O is removed',
+  (function () {
+    stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 40, Springfield, IL 62701');
+    try {
+      return h.redactOwnDetailsFromOcrText_('123 Main St APT 4O, Springfield, IL 62701') === '';
+    } finally {
+      stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+    }
+  })());
+check('a unit two confusions away is not a near-miss',
+  h.redactOwnDetailsFromOcrText_('123 Main St APT 19, Springfield, IL 62701') === '123 Main St APT 19, Springfield, IL 62701');
+check('a near-miss unit number elsewhere in the text is not removed',
+  h.redactOwnDetailsFromOcrText_('ACME\nPO Box 9\n123 Main St Apt 4, Springfield, IL 62701') ===
+  'ACME PO Box 9');
+
+// (b) "Last, First" name order.
+check('"Last, First" name order is removed',
+  h.redactOwnDetailsFromOcrText_('Morgan, Alex\nPO Box 1') === 'PO Box 1' &&
+  h.redactOwnDetailsFromOcrText_('MORGAN, ALEX TAYLOR\nPO Box 1') === 'PO Box 1' &&
+  h.redactOwnDetailsFromOcrText_('Morgan, Alex T.\nPO Box 1') === 'PO Box 1');
+
+// (c) Street words run together.
+check('street words run together are removed',
+  h.redactOwnDetailsFromOcrText_('123 MainSt Apt 4, Springfield, IL 62701') === '' &&
+  h.redactOwnDetailsFromOcrText_('123MainSt Apt 4, Springfield, IL 62701') === '' &&
+  h.redactOwnDetailsFromOcrText_('123Main St Apt 4, Springfield, IL 62701') === '' &&
+  h.redactOwnDetailsFromOcrText_('123 MainStreet Apt 4, Springfield, IL 62701') === '');
+check('a joined street with a different number is not removed',
+  h.redactOwnDetailsFromOcrText_('124 MainSt Apt 4, Springfield, IL 62701') === '124 MainSt Apt 4, Springfield, IL 62701' &&
+  h.redactOwnDetailsFromOcrText_('ACME\n124 MainSt, Rivertown, OH 43001') === 'ACME\n124 MainSt, Rivertown, OH 43001');
+
+// (d) First initial plus last name.
+check('first initial plus last name is removed',
+  h.redactOwnDetailsFromOcrText_('A. Morgan\nPO Box 1') === 'PO Box 1' &&
+  h.redactOwnDetailsFromOcrText_('A Morgan\nPO Box 1') === 'PO Box 1');
+check('a lowercase article before the last name is not removed',
+  h.redactOwnDetailsFromOcrText_('bought a Morgan mug') === 'bought a Morgan mug' &&
+  h.redactOwnDetailsFromOcrText_('J. Morgan\nPO Box 1') === 'J. Morgan\nPO Box 1');
+
+// (e) PO Box saved address, in its written forms.
+check('a saved PO Box address is removed in its written forms',
+  (function () {
+    stubs.userProps.setProperty('DU_USER_ADDRESS', 'PO Box 123, Springfield, IL 62701');
+    try {
+      return h.redactOwnDetailsFromOcrText_('ACME\nP.O. Box 123\nSpringfield, IL 62701') === 'ACME' &&
+        h.redactOwnDetailsFromOcrText_('PO Box 123, Springfield, IL 62701') === '' &&
+        h.redactOwnDetailsFromOcrText_('POB 123, Springfield, IL 62701') === '' &&
+        h.redactOwnDetailsFromOcrText_('Box 123, Springfield, IL 62701') === '' &&
+        h.redactOwnDetailsFromOcrText_('ACME\nPO Box 123') === 'ACME';
+    } finally {
+      stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+    }
+  })());
+check('a different PO Box number is not removed',
+  (function () {
+    stubs.userProps.setProperty('DU_USER_ADDRESS', 'PO Box 123, Springfield, IL 62701');
+    try {
+      return h.redactOwnDetailsFromOcrText_('PO Box 124, Springfield, IL 62701') === 'PO Box 124, Springfield, IL 62701' &&
+        h.redactOwnDetailsFromOcrText_('ACME\nPO Box 999, Rivertown, OH 43001\nPO Box 123, Springfield, IL 62701') ===
+        'ACME PO Box 999, Rivertown, OH 43001';
+    } finally {
+      stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+    }
   })());
 
 // --- the gate: every Gemini call needs key + name + address ---
@@ -126,6 +213,6 @@ check('no_profile opt-out card points at the Mailing Address card',
   })());
 check('Email Lookup card says opening a digest sends envelope text to Gemini',
   allText(h.buildLookupCard_()).indexOf('may include other names on the mail') !== -1 &&
-  allText(h.buildLookupCard_()).indexOf('your saved name and address are removed from that text first') !== -1);
+  allText(h.buildLookupCard_()).indexOf('tries to remove your saved name and address from that text first') !== -1);
 
 finish('Gemini runs only with key, name, and address saved, and envelope text is stripped first');

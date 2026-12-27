@@ -18,8 +18,7 @@ link to a sender's opt-out page. It also links to the national opt-out registrie
 unsubscribe you from USPS Informed Delivery itself, and it never sends
 email without you reviewing and sending it yourself. Opening a digest also
 sends text read from envelopes to Gemini to identify the sender, once your
-key, name, and address are all saved — your saved name and address are
-removed from that text first, but it may include other names on the mail.
+key, name, and address are all saved — the add-on tries to remove your saved name and address from that text first, but it may include other names on the mail.
 
 ## 2. Your responsibilities
 

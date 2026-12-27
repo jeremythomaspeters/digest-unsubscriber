@@ -1621,24 +1621,32 @@ function parseIdentifyJson_(text) {
 }
 
 /**
- * Removes the user's own saved name and address from OCR text before
- * it is sent to Gemini to identify a sender. Envelope scans print the
- * recipient's name and delivery address, and that text would otherwise
- * go to Gemini with the rest of the scan. Matching tolerates OCR
- * variation: case, punctuation, a middle name present, absent, or as
- * an initial, a spelled-out street suffix ("Road") vs its abbreviation
- * ("Rd"), a unit designator written any way ("APT 4", "# 4", "Apt. 4",
- * or a bare number), and line breaks or commas anywhere between the
- * parts. A short truncated remnant after the street ("# Lo" for a
- * cut-off apartment-complex name) goes with the address. Only the
- * user's own details are removed: a sender's return address, a
- * different name, or a different ZIP in the same text is left alone —
- * the street match needs the user's own street number, and the city /
- * state / ZIP are only removed as part of the full address, never on
- * their own.
+ * Tries to remove the user's own saved name and address from OCR text
+ * before it is sent to Gemini to identify a sender. Envelope scans
+ * print the recipient's name and delivery address, and that text
+ * would otherwise go to Gemini with the rest of the scan. Matching
+ * tolerates OCR variation: case, punctuation, a middle name present,
+ * absent, or as an initial, the name in "Last, First" order, a first
+ * initial plus the last name, a spelled-out street suffix ("Road") vs
+ * its abbreviation ("Rd"), a unit designator written any way
+ * ("APT 4", "# 4", "Apt. 4", or a bare number), a unit number
+ * misread by one character (a lookalike digit, or one digit dropped
+ * or added), street words run together ("123 MainSt"), a PO Box
+ * address in any of its written forms, and line breaks or commas
+ * anywhere between the parts. A short truncated remnant after the
+ * street ("# Lo" for a cut-off apartment-complex name) goes with the
+ * address. It is a best effort, not a guarantee: an unusual misread
+ * can still slip through, which is why the card and privacy policy
+ * say the app tries to remove the details. Only the user's own
+ * details are removed: a sender's return address, a different name,
+ * or a different ZIP in the same text is left alone — the street
+ * match needs the user's own street number, and the city / state /
+ * ZIP are only removed as part of the full address, never on their
+ * own.
  *
  * @param {string} ocrText
- * @return {string} The text with the user's name and address removed.
+ * @return {string} The text with the user's name and address removed
+ *     where they could be recognised.
  */
 function redactOwnDetailsFromOcrText_(ocrText) {
   const text = String(ocrText || '');
@@ -1675,11 +1683,19 @@ function redactOwnDetailsFromOcrText_(ocrText) {
     const parts = name.split(/\s+/).filter(Boolean).map(function (w) { return w.toLowerCase(); });
     const candidates = [];
     if (parts.length >= 2) {
+      const first = parts[0];
+      const last = parts[parts.length - 1];
       candidates.push(parts); // full name, middle included
-      candidates.push([parts[0], parts[parts.length - 1]]); // no middle
       if (parts.length >= 3) {
-        candidates.push([parts[0], parts[1].charAt(0), parts[parts.length - 1]]); // middle initial
+        candidates.push([first, parts[1].charAt(0), last]); // middle initial
+        candidates.push([last, first, parts[1]]); // "Last, First Middle"
+        candidates.push([last, first, parts[1].charAt(0)]); // "Last, First M."
       }
+      candidates.push([first, last]); // no middle
+      candidates.push([last, first]); // "Last, First"
+      // Longest candidates first, so when two overlap at the same
+      // start ("Morgan, Alex" inside "Morgan, Alex Taylor") the
+      // longest span is the one kept.
     }
     for (let i = 0; i < tokens.length; i++) {
       for (let c = 0; c < candidates.length; c++) {
@@ -1689,7 +1705,26 @@ function redactOwnDetailsFromOcrText_(ocrText) {
         for (let j = 0; j < cand.length; j++) {
           if (lower[i + j] !== cand[j]) { ok = false; break; }
         }
-        if (ok) cutTokens(i, i + cand.length);
+        if (ok) {
+          let end = tokens[i + cand.length - 1].end;
+          // A trailing initial ("Morgan, Alex T."): swallow the
+          // period after it, or it is left behind as a stray ".".
+          if (cand[cand.length - 1].length === 1 && text[end] === '.') end++;
+          cut.push([tokens[i].start, end]);
+        }
+      }
+    }
+    // First initial plus last name ("A. Morgan", "A Morgan"): the
+    // initial must be a single capital letter as printed, so a
+    // lowercase article ("bought a Morgan mug") is left alone.
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      for (let i = 0; i + 1 < tokens.length; i++) {
+        if (/^[A-Z]$/.test(tokens[i].word) &&
+            tokens[i].word.toLowerCase() === parts[0].charAt(0) &&
+            lower[i + 1] === last) {
+          cutTokens(i, i + 2);
+        }
       }
     }
   }
@@ -1697,11 +1732,65 @@ function redactOwnDetailsFromOcrText_(ocrText) {
   // --- the saved address: the full address, or the street part alone ---
   if (address) {
     const parsed = splitMailingAddress_(address);
-    const streetWords = String(parsed.street || '').split(/\s+/).filter(Boolean);
     const cityWords = String(parsed.city || '').split(/\s+/).filter(Boolean);
     const state = String(parsed.state || '').toLowerCase();
     const zip5 = String(parsed.zip || '').slice(0, 5);
-    if (streetWords.length >= 2 && /^\d+$/.test(streetWords[0])) {
+    const isShortFiller = function (w) {
+      return /^[a-z]+$/.test(w) && w.length <= 4;
+    };
+    // Full address from the token after the street or box part: the
+    // city, state, and ZIP, with at most two short filler tokens
+    // before the city for a truncated remnant after the street
+    // ("# Lo" for a cut-off apartment-complex name). The city is
+    // tried first at each step, so a short city word ("New" in
+    // "New York") is read as the city, not filler. Returns the end
+    // token index, or -1 when the full address is not there.
+    function tryFullAddress_(j) {
+      for (let f = 0; f <= 2; f++) {
+        let jj = j;
+        let ok = true;
+        for (let t = 0; t < f; t++) {
+          if (jj >= tokens.length || !isShortFiller(lower[jj])) { ok = false; break; }
+          jj++;
+        }
+        if (!ok) break;
+        let c = 0;
+        while (c < cityWords.length && jj < tokens.length && lower[jj] === cityWords[c].toLowerCase()) { jj++; c++; }
+        if (c < cityWords.length) continue;
+        if (!state || jj >= tokens.length || lower[jj] !== state) continue;
+        jj++;
+        if (jj >= tokens.length || lower[jj] !== zip5) continue;
+        jj++;
+        if (jj < tokens.length && /^\d{4}$/.test(lower[jj])) jj++; // +4
+        return jj;
+      }
+      return -1;
+    }
+
+    // A PO Box saved address ("PO Box 123"): the box number as
+    // printed in any of its written forms ("P.O. Box 123", "POB
+    // 123", "Box 123"). A street address never reaches this branch.
+    const poBox = String(address).match(/^(?:P\.?\s*O\.?\s+BOX|POB|BOX)\s+(\d+)/i);
+    if (poBox) {
+      const boxNumber = poBox[1];
+      for (let i = 0; i < tokens.length; i++) {
+        let j = -1;
+        if (lower[i] === 'po' && lower[i + 1] === 'box' && lower[i + 2] === boxNumber) j = i + 3;
+        else if (lower[i] === 'p' && lower[i + 1] === 'o' && lower[i + 2] === 'box' && lower[i + 3] === boxNumber) j = i + 4;
+        else if (lower[i] === 'pob' && lower[i + 1] === boxNumber) j = i + 2;
+        else if (lower[i] === 'box' && lower[i + 1] === boxNumber) j = i + 2;
+        if (j === -1) continue;
+        const fullEnd = tryFullAddress_(j);
+        if (fullEnd !== -1) {
+          cutTokens(i, fullEnd);
+          continue;
+        }
+        cutTokens(i, j);
+      }
+    }
+
+    const streetWords = String(parsed.street || '').split(/\s+/).filter(Boolean);
+    if (!poBox && streetWords.length >= 2 && /^\d+$/.test(streetWords[0])) {
       const number = streetWords[0];
       // Street name words: all but the number and the last word (the
       // suffix), each matched as printed — only the suffix varies.
@@ -1718,62 +1807,109 @@ function redactOwnDetailsFromOcrText_(ocrText) {
       const isUnitDesignator = function (w) {
         return !!USPS_SECONDARY_UNIT_DESIGNATORS_[String(w || '').toUpperCase()];
       };
-      const isShortFiller = function (w) {
-        return /^[a-z]+$/.test(w) && w.length <= 4;
+      // One OCR confusion on the unit token: a digit read as its
+      // lookalike (4 as 9, 0 as O, 1 as I, 5 as S, 8 as B), or one
+      // digit dropped or added. The tolerance only ever applies to
+      // the unit token itself, right after the user's own street
+      // has matched — never to numbers elsewhere in the text. A
+      // unit one confusion away is treated as a misread of the
+      // saved unit, so a genuinely different unit that close (for
+      // example APT 9 when the saved unit is APT 4) is removed
+      // too; a further-apart unit is still left alone.
+      const OCR_CONFUSIONS_ = {
+        '0': ['O'], 'O': ['0'],
+        '1': ['I'], 'I': ['1'],
+        '5': ['S'], 'S': ['5'],
+        '8': ['B'], 'B': ['8'],
+        '4': ['9'], '9': ['4']
       };
-      for (let i = 0; i < tokens.length; i++) {
-        if (lower[i] !== number) continue;
+      function isNearUnitNumber_(token, unit) {
+        const a = String(token || '').toUpperCase();
+        const b = String(unit || '').toUpperCase();
+        if (a === b) return true;
+        if (!/^[A-Z0-9]+$/.test(a) || !/^[A-Z0-9]+$/.test(b)) return false;
+        if (a.length === b.length) {
+          let diffs = 0;
+          for (let k = 0; k < a.length; k++) {
+            if (a[k] === b[k]) continue;
+            if ((OCR_CONFUSIONS_[b[k]] || []).indexOf(a[k]) === -1) return false;
+            diffs++;
+          }
+          return diffs === 1;
+        }
+        // One digit dropped or added.
+        if (Math.abs(a.length - b.length) === 1) {
+          const longer = a.length > b.length ? a : b;
+          const shorter = a.length > b.length ? b : a;
+          for (let k = 0; k < longer.length; k++) {
+            if (/\d/.test(longer[k]) && longer.slice(0, k) + longer.slice(k + 1) === shorter) return true;
+          }
+        }
+        return false;
+      }
+      // Spellings of the saved suffix, for a street printed as one
+      // token ("MainStreet" as well as "MainSt").
+      const suffixSpellings = nameWords.length ?
+        Object.keys(USPS_STREET_SUFFIXES_).filter(function (k) { return USPS_STREET_SUFFIXES_[k] === suffix; }).map(function (k) { return k.toLowerCase(); }) : [];
+      const nameJoined = nameWords.join('');
+      // Exact street: number, name words, suffix as separate tokens.
+      function matchExactStreet_(i) {
+        if (lower[i] !== number) return -1;
         let j = i + 1;
         let k = 0;
         while (k < nameWords.length && j < tokens.length && lower[j] === nameWords[k]) { j++; k++; }
-        if (k < nameWords.length) continue;
-        // Suffix, spelled out or abbreviated.
-        if (j >= tokens.length || canonicalSuffix(lower[j]) !== suffix) continue;
-        j++;
-        // Unit, in any form — or no unit at all.
-        if (unitNumber) {
-          if (j < tokens.length && lower[j] === unitNumber) {
-            j++; // bare number, or a bare designator like REAR
-          } else if (j < tokens.length && isUnitDesignator(lower[j])) {
-            j++;
-            if (j < tokens.length && lower[j] === unitNumber) j++;
-            else continue; // a designator with the wrong number is a different unit, not the user's
+        if (k < nameWords.length) return -1;
+        if (j >= tokens.length || canonicalSuffix(lower[j]) !== suffix) return -1;
+        return j + 1;
+      }
+      // Joined street: the number, name, and suffix run together
+      // ("123 MainSt", "123MainSt", "123Main St"), in one to three
+      // tokens. Returns the end token index, or -1.
+      function matchJoinedStreet_(i) {
+        if (!nameWords.length) return -1;
+        let concat = '';
+        for (let n = 0; n < 3 && i + n < tokens.length; n++) {
+          concat += lower[i + n];
+          if (concat.slice(0, number.length) !== number) return -1;
+          const rest = concat.slice(number.length);
+          for (let s = 0; s < suffixSpellings.length; s++) {
+            if (rest === nameJoined + suffixSpellings[s]) return i + n + 1;
           }
-          // No unit token: the street alone still matches below.
-        }
-        const streetEnd = j;
-        // Full address: the city, state, and ZIP, with at most two
-        // short filler tokens before the city for a truncated remnant
-        // after the street ("# Lo" for a cut-off apartment-complex
-        // name). The city is tried first at each step, so a short city
-        // word ("New" in "New York") is read as the city, not filler.
-        let fullEnd = -1;
-        for (let f = 0; f <= 2; f++) {
-          let jj = j;
-          let ok = true;
-          for (let t = 0; t < f; t++) {
-            if (jj >= tokens.length || !isShortFiller(lower[jj])) { ok = false; break; }
-            jj++;
+          if (rest === nameJoined && i + n + 1 < tokens.length &&
+              canonicalSuffix(lower[i + n + 1]) === suffix) {
+            return i + n + 2;
           }
-          if (!ok) break;
-          let c = 0;
-          while (c < cityWords.length && jj < tokens.length && lower[jj] === cityWords[c].toLowerCase()) { jj++; c++; }
-          if (c < cityWords.length) continue;
-          if (!state || jj >= tokens.length || lower[jj] !== state) continue;
-          jj++;
-          if (jj >= tokens.length || lower[jj] !== zip5) continue;
-          jj++;
-          if (jj < tokens.length && /^\d{4}$/.test(lower[jj])) jj++; // +4
-          fullEnd = jj;
-          break;
         }
+        return -1;
+      }
+      // The unit after the street, in any form — or no unit at all.
+      // Returns the end token index, or -1 when a designator
+      // carries a clearly different number: that is a different
+      // unit, not the user's, so the whole match is skipped rather
+      // than cutting the street alone.
+      function consumeUnit_(j) {
+        if (!unitNumber) return j;
+        if (j < tokens.length && isNearUnitNumber_(lower[j], unitNumber)) return j + 1;
+        if (j < tokens.length && isUnitDesignator(lower[j])) {
+          if (j + 1 < tokens.length && isNearUnitNumber_(lower[j + 1], unitNumber)) return j + 2;
+          return -1;
+        }
+        return j;
+      }
+      for (let i = 0; i < tokens.length; i++) {
+        let j = matchExactStreet_(i);
+        if (j === -1) j = matchJoinedStreet_(i);
+        if (j === -1) continue;
+        const afterUnit = consumeUnit_(j);
+        if (afterUnit === -1) continue;
+        const fullEnd = tryFullAddress_(afterUnit);
         if (fullEnd !== -1) {
           cutTokens(i, fullEnd);
           continue;
         }
         // No full address: the street part alone is still the user's
-        // delivery address, so it goes.
-        cutTokens(i, streetEnd);
+        // delivery address, so it goes — unit included.
+        cutTokens(i, afterUnit);
       }
     }
   }
@@ -1795,7 +1931,7 @@ function redactOwnDetailsFromOcrText_(ocrText) {
  * Names the sender of one envelope scan via Gemini, or '' when the key,
  * name, or address is not saved or the call fails. A failed
  * identification must not break the OCR tap — the card asks the user
- * for the company name instead. The saved name and address are removed
+ * for the company name instead. The app tries to remove the saved name and address
  * from the OCR text before it is sent (see
  * redactOwnDetailsFromOcrText_); the full text is still used locally
  * below, to grow a shortened name back from the envelope print.
@@ -2261,7 +2397,7 @@ function buildLookupCard_() {
       CardService.newTextParagraph().setText(
         'The email lookup searches the web for a company\'s published contact email when an opt-out card opens. ' +
         'Every address it finds is labeled "Found by search, not checked" — the add-on never opens the company\'s site to verify it, so check it yourself before using it. ' +
-        'Opening a digest also sends text read from envelopes to Gemini to identify the sender, once your key, name, and address are all saved — your saved name and address are removed from that text first, but it may include other names on the mail. ' +
+        'Opening a digest also sends text read from envelopes to Gemini to identify the sender, once your key, name, and address are all saved — the add-on tries to remove your saved name and address from that text first, but it may include other names on the mail. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
