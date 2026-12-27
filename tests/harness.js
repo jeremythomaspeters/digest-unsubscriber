@@ -73,6 +73,7 @@ function makeNavigation() {
   n.pushCard = (c) => { n.pushed = c; return n; };
   n.updateCard = (c) => { n.updated = c; return n; };
   n.popCard = () => { n.popped = true; return n; };
+  n.popToRoot = () => { n.poppedToRoot = true; return n; };
   return n;
 }
 global.CardService = {
@@ -318,6 +319,11 @@ module.exports = {
   lineIsOwnName_,
   nameHasOwnName_,
   isOwnStreet_,
+  splitPersonName_,
+  joinPersonName_,
+  splitMailingAddress_,
+  joinMailingAddress_,
+  readProfileFormInput_,
   senderNameFromReturnAddress_,
   senderAddressKey_,
   rememberSenderByAddress_,
@@ -348,6 +354,8 @@ module.exports = {
   buildHomepageCard_,
   buildLookupCard_,
   buildMailingAddressCard_,
+  buildAddressFormCard_,
+  handleSaveProfileOnly,
   handleOpenRegistriesCard,
   handleOpenLookupCard,
   handleOpenMailingAddressCard,

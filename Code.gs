@@ -2167,6 +2167,8 @@ function addRegistriesSection_(cardBuilder) {
  */
 function buildAddressFormCard_(params) {
   const profile = getUserProfile_();
+  const nameParts = splitPersonName_(profile.name);
+  const addressParts = splitMailingAddress_(profile.address);
   const continueToOptOut = Boolean(params && (params.senderName || params.hasExplicitSender === 'false'));
 
   const card = CardService.newCardBuilder()
@@ -2176,7 +2178,7 @@ function buildAddressFormCard_(params) {
         .setSubtitle('Saved once in your Google account')
     );
 
-  const formSection = CardService.newCardSection()
+  const nameSection = CardService.newCardSection()
     .addWidget(
       CardService.newTextParagraph().setText(
         'Enter your name and mailing address as it appears on your mail. ' +
@@ -2185,20 +2187,57 @@ function buildAddressFormCard_(params) {
     )
     .addWidget(
       CardService.newTextInput()
-        .setFieldName('userName')
-        .setTitle('Full Name')
-        .setValue(profile.name || '')
+        .setFieldName('firstName')
+        .setTitle('First Name')
+        .setValue(nameParts.first)
     )
     .addWidget(
       CardService.newTextInput()
-        .setFieldName('userAddress')
-        .setTitle('Mailing Address (Street, Apt, City, State, ZIP)')
-        .setMultiline(true)
-        .setValue(profile.address || '')
+        .setFieldName('middleName')
+        .setTitle('Middle Name')
+        .setValue(nameParts.middle)
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('lastName')
+        .setTitle('Last Name')
+        .setValue(nameParts.last)
+    );
+
+  const addressSection = CardService.newCardSection()
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('streetAddress')
+        .setTitle('Street Address')
+        .setValue(addressParts.street)
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('apartment')
+        .setTitle('Apartment')
+        .setValue(addressParts.apartment)
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('city')
+        .setTitle('City')
+        .setValue(addressParts.city)
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('state')
+        .setTitle('State')
+        .setValue(addressParts.state)
+    )
+    .addWidget(
+      CardService.newTextInput()
+        .setFieldName('zipCode')
+        .setTitle('ZIP Code')
+        .setValue(addressParts.zip)
     );
 
   if (continueToOptOut) {
-    formSection.addWidget(
+    addressSection.addWidget(
       CardService.newTextButton()
         .setText('Save & Continue to Opt Out')
         .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
@@ -2220,7 +2259,7 @@ function buildAddressFormCard_(params) {
         )
     );
   } else {
-    formSection.addWidget(
+    addressSection.addWidget(
       CardService.newTextButton()
         .setText('Save Mailing Info')
         .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
@@ -2232,7 +2271,8 @@ function buildAddressFormCard_(params) {
     );
   }
 
-  card.addSection(formSection);
+  card.addSection(nameSection);
+  card.addSection(addressSection);
   return card.build();
 }
 
@@ -2683,18 +2723,17 @@ function handleSetSenderNameAndContinue(e) {
 function handleSaveAddressAndContinue(e) {
   const formInput = (e && e.formInput) || {};
   const params = (e && e.parameters) || {};
-  const name = normalizeWhitespace_(formInput.userName || '');
-  const address = String(formInput.userAddress || '').trim();
+  const saved = readProfileFormInput_(formInput);
 
-  if (!name || !address) {
+  if (!saved.complete) {
     return CardService.newActionResponseBuilder()
       .setNotification(
-        CardService.newNotification().setText('Please enter both your name and mailing address.')
+        CardService.newNotification().setText('Please enter your first and last name, street address, city, state, and ZIP code.')
       )
       .build();
   }
 
-  saveUserProfile_(name, address);
+  saveUserProfile_(saved.name, saved.address);
   const optOutCard = buildSenderOptOutCard_(params);
 
   return CardService.newActionResponseBuilder()
@@ -2713,18 +2752,17 @@ function handleOpenEditProfile(e) {
 function handleSaveProfileOnly(e) {
   const formInput = (e && e.formInput) || {};
   const params = (e && e.parameters) || {};
-  const name = normalizeWhitespace_(formInput.userName || '');
-  const address = String(formInput.userAddress || '').trim();
+  const saved = readProfileFormInput_(formInput);
 
-  if (!name || !address) {
+  if (!saved.complete) {
     return CardService.newActionResponseBuilder()
       .setNotification(
-        CardService.newNotification().setText('Please enter both your name and mailing address.')
+        CardService.newNotification().setText('Please enter your first and last name, street address, city, state, and ZIP code.')
       )
       .build();
   }
 
-  saveUserProfile_(name, address);
+  saveUserProfile_(saved.name, saved.address);
   const refreshedRoot = rebuildRootCardFromContext_(e, params.messageId);
 
   return CardService.newActionResponseBuilder()
@@ -2772,6 +2810,140 @@ function handleCreateOptOutDraft(e) {
 /* ==========================================================================
  * TEMPLATES & STORAGE HELPERS
  * ========================================================================== */
+
+/**
+ * Splits a stored full name into first / middle / last parts for the
+ * profile form: "Jeremy Thomas Peters" -> first Jeremy, middle
+ * Thomas, last Peters; "Alex Morgan" -> first Alex, last Morgan, no
+ * middle; a single word is the first name.
+ *
+ * @param {string} name
+ * @return {{first: string, middle: string, last: string}}
+ */
+function splitPersonName_(name) {
+  const words = normalizeWhitespace_(name || '').split(/\s+/).filter(Boolean);
+  if (!words.length) return { first: '', middle: '', last: '' };
+  if (words.length === 1) return { first: words[0], middle: '', last: '' };
+  return {
+    first: words[0],
+    middle: words.slice(1, -1).join(' '),
+    last: words[words.length - 1]
+  };
+}
+
+/**
+ * Joins the profile form's name parts back into the single stored
+ * name: first + middle (when there is one) + last.
+ */
+function joinPersonName_(first, middle, last) {
+  return [first, middle, last]
+    .map(function (s) { return normalizeWhitespace_(s || ''); })
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Splits a stored mailing address into its parts for the profile
+ * form: street, apartment, city, state, ZIP. The apartment is the
+ * "APT C4" tail of the street part (or its own comma part, "123 Main
+ * St, APT 4, ..."), when there is one; the state and ZIP may be one
+ * part ("PA 19002-4343") or two ("PA", "19002-4343"). Parts that are
+ * missing come back as '' — the form leaves them blank rather than
+ * guessing.
+ *
+ * @param {string} address
+ * @return {{street: string, apartment: string, city: string, state: string, zip: string}}
+ */
+function splitMailingAddress_(address) {
+  const out = { street: '', apartment: '', city: '', state: '', zip: '' };
+  const raw = String(address || '').trim();
+  if (!raw) return out;
+  let parts = raw.split(/[\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (parts.length === 1) parts = parts[0].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (!parts.length) return out;
+  // Street part first, with the apartment tail split off it.
+  const streetPart = parts[0];
+  const aptMatch = streetPart.match(/^(.*?)\s+(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*([A-Za-z0-9-]+)\s*$/i);
+  if (aptMatch) {
+    out.street = aptMatch[1].trim();
+    out.apartment = aptMatch[2].trim();
+  } else {
+    out.street = streetPart;
+  }
+  let rest = parts.slice(1);
+  // An apartment as its own comma part ("123 Main St, APT 4, ...").
+  if (rest.length) {
+    const aptPart = rest[0].match(/^(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*([A-Za-z0-9-]+)$/i);
+    if (aptPart && !out.apartment) {
+      out.apartment = aptPart[1];
+      rest = rest.slice(1);
+    }
+  }
+  if (!rest.length) return out;
+  // Last part holds the ZIP (with the state, or on its own).
+  const last = rest[rest.length - 1];
+  const zipMatch = last.match(/^(?:([A-Za-z]{2})\s+)?(\d{5}(?:-\d{4})?)$/);
+  if (zipMatch) {
+    out.zip = zipMatch[2];
+    if (zipMatch[1]) out.state = zipMatch[1].toUpperCase();
+    const cityParts = rest.slice(0, -1);
+    if (cityParts.length && /^[A-Za-z]{2}$/.test(cityParts[cityParts.length - 1]) && !out.state) {
+      out.state = cityParts.pop().toUpperCase();
+    }
+    out.city = cityParts.join(', ');
+  } else {
+    out.city = rest.join(', ');
+  }
+  return out;
+}
+
+/**
+ * Joins the profile form's address parts back into the single stored
+ * address: "352 Valley Brook Rd APT C4, Ambler, PA 19002-4343". The
+ * apartment is stored with its "APT" prefix; a prefix typed into the
+ * box is stripped first so it never doubles up.
+ */
+function joinMailingAddress_(street, apartment, city, state, zip) {
+  const cleanStreet = normalizeWhitespace_(street || '');
+  const apt = normalizeWhitespace_(apartment || '').replace(/^(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*/i, '');
+  const streetPart = apt ? cleanStreet + ' APT ' + apt : cleanStreet;
+  const cityPart = normalizeWhitespace_(city || '');
+  const stateZip = [normalizeWhitespace_(state || '').toUpperCase(), normalizeWhitespace_(zip || '')].filter(Boolean).join(' ');
+  return [streetPart, cityPart, stateZip].filter(Boolean).join(', ');
+}
+
+/**
+ * Reads the profile form's fields (first / middle / last name and
+ * street / apartment / city / state / ZIP) back into the single
+ * stored name and address strings. First name, last name, street,
+ * city, state, and ZIP are required; middle name and apartment are
+ * optional. Older submissions with the single "Full Name" and
+ * "Mailing Address" fields still work.
+ *
+ * @param {Object} formInput
+ * @return {{name: string, address: string, complete: boolean}}
+ */
+function readProfileFormInput_(formInput) {
+  const input = formInput || {};
+  if ('firstName' in input || 'streetAddress' in input) {
+    const first = normalizeWhitespace_(input.firstName || '');
+    const middle = normalizeWhitespace_(input.middleName || '');
+    const last = normalizeWhitespace_(input.lastName || '');
+    const street = normalizeWhitespace_(input.streetAddress || '');
+    const apartment = normalizeWhitespace_(input.apartment || '');
+    const city = normalizeWhitespace_(input.city || '');
+    const state = normalizeWhitespace_(input.state || '');
+    const zip = normalizeWhitespace_(input.zipCode || '');
+    return {
+      name: joinPersonName_(first, middle, last),
+      address: joinMailingAddress_(street, apartment, city, state, zip),
+      complete: Boolean(first && last && street && city && state && zip)
+    };
+  }
+  const name = normalizeWhitespace_(input.userName || '');
+  const address = String(input.userAddress || '').trim();
+  return { name: name, address: address, complete: Boolean(name && address) };
+}
 
 /**
  * Formats the saved name and mailing address the way the opt-out email
