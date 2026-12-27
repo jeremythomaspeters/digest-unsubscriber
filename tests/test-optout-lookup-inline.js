@@ -177,8 +177,10 @@ check('opt-out card carries neither removed sentence',
 check('opt-out card still shows the return address itself',
   allText(plainCard).indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
 
-// A 429 is a rate limit, not a permissions problem: the card says to
-// wait a minute and try again, with no re-authorization line.
+// A 429 is a rate limit, not a permissions problem: the card reminds
+// the user what the limit is (the free key, about 15 requests a
+// minute), to wait a minute, and to tap Opt out again — with no
+// re-authorization line.
 stubs.userProps.deleteProperty('DU_LOOKUP_acme');
 stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 429'); };
 const rateCard = h.buildSenderOptOutCard_({
@@ -186,9 +188,9 @@ const rateCard = h.buildSenderOptOutCard_({
   isRealScan: 'false', messageId: 'm1',
 });
 const rateText = allText(rateCard);
-check('a 429 says the rate limit was hit and to wait a minute',
+check('a 429 reminds the user of the minute: free key, ~15 a minute, wait and tap Opt out again',
   rateText.indexOf('Email lookup failed: Gemini lookup failed: Gemini API returned HTTP 429') !== -1 &&
-  rateText.indexOf('The Gemini rate limit was hit — wait a minute and try again.') !== -1);
+  rateText.indexOf('The Gemini rate limit was hit — the free key allows about 15 requests a minute. Wait a minute and tap Opt out again; nothing is stuck.') !== -1);
 check('a 429 carries no re-authorization line',
   rateText.indexOf('re-authorizing') === -1);
 

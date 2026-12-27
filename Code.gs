@@ -3613,14 +3613,15 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 
   // 'error'
   // A 429 is a rate limit, not a permissions problem: say so, and
-  // say to wait a minute and try again. The re-authorization line
-  // is only for auth-type failures (401/403); any other error gets
-  // no extra line at all. A failed lookup is never cached (see
-  // lookupCompanyEmail_), so tapping Opt out again retries it.
+  // remind the user what the limit is (the free key allows about 15
+  // requests a minute), to wait a minute, and to tap Opt out again —
+  // the failed lookup is never cached (see lookupCompanyEmail_), so
+  // nothing is stuck. The re-authorization line is only for auth-type
+  // failures (401/403); any other error gets no extra line at all.
   const errorMessage = result.message || 'unknown error';
   let errorText = 'Email lookup failed: ' + escapeHtml_(errorMessage);
   if (errorMessage.indexOf('HTTP 429') !== -1) {
-    errorText += ' The Gemini rate limit was hit — wait a minute and try again.';
+    errorText += ' The Gemini rate limit was hit — the free key allows about 15 requests a minute. Wait a minute and tap Opt out again; nothing is stuck.';
   } else if (errorMessage.indexOf('HTTP 401') !== -1 || errorMessage.indexOf('HTTP 403') !== -1) {
     errorText += ' If this mentions permissions, the project may need re-authorizing with the new scope.';
   }
