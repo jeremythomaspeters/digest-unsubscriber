@@ -2,7 +2,11 @@
 // just marketing/nonprofit pieces. the user's screenshots (Dec 27, 2026)
 // show only the GIANT piece (Nov 20 digest) carrying a label; the
 // Monitor Data piece (Nov 21), the Capital One piece (Dec 18), and both
-// Amazon pieces (Dec 26) show none. The label line only rendered when
+// Amazon pieces (Dec 26) show none. The Jul 6, 2026 BlueCross
+// BlueShield piece shows none either: its permit imprint prints the
+// class itself ("MARKETING MAIL"), which no pattern matched, and the
+// 6-hour OCR cache kept the empty class after the detector was fixed
+// — so a cached entry now re-derives its class from the cached text.
 // detectJunkIndicia_ flagged a piece, and its Presorted First-Class
 // guard deliberately kept First-Class out of the junk decision — but
 // the class itself was never shown. Now "First-Class Mail" is a label
@@ -43,6 +47,7 @@ stubs.fakeMessage = {
     { getName: () => '2125815968-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1014406225-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1014418831-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1006899445-036.jpg', copyBlob: () => ({}) },
   ],
 };
 
@@ -201,6 +206,29 @@ const NAVY_FEDERAL_OCR = [
   'FIRST CLASS MAIL U.S. POSTAGE PAID NAVY FEDERAL CREDIT UNION',
 ].join('\n');
 
+// Drive OCR's exact text for the Jul 6 BlueCross BlueShield scan
+// (1006899445-036.jpg, message id 19f376ae228e01b5), read Dec 27, 2026
+// via Drive upload → docs read → delete. The recipient block below is
+// the fictional test identity, not the real envelope's — the rest is
+// exact. Its permit imprint prints the class itself ("MARKETING MAIL"),
+// with no PRST STD anywhere on the envelope.
+const BCBS_OCR = [
+  'BlueCross',
+  'BlueShield',
+  'Federal Employee Program.',
+  'PO Box 890062 Camp Hill, PA 17089-0062',
+  'MARKETING MAIL',
+  'US. POSTAGE',
+  'PAID FORGE',
+  'EP14-3302 (R3-25)',
+  '7',
+  'FJCSIPI',
+  '15002',
+  '000082',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
+].join('\n');
+
 // Every First-Class indicia variant reads "First-Class Mail" and is
 // never a junk reason.
 const FIRST_CLASS_VARIANTS = [
@@ -303,5 +331,48 @@ check('digest card keeps the digest-given name for the named Capital One piece',
 check('digest card shows no JUNK indicator and no Current Resident note',
   allText(card).indexOf('JUNK') === -1 &&
   allText(card).indexOf('or Current Resident') === -1);
+
+// The Jul 6 BlueCross BlueShield permit imprint prints the class
+// itself ("MARKETING MAIL") — no PRST STD on the envelope — and the
+// MKTG/MKT abbreviations are the same DMM 202.3.5 marking.
+check('"MARKETING MAIL" permit imprint reads "USPS Marketing Mail"',
+  h.detectJunkIndicia_(BCBS_OCR).mailClass === 'USPS Marketing Mail' &&
+  h.detectJunkIndicia_(BCBS_OCR).isJunk === true &&
+  h.detectJunkIndicia_(BCBS_OCR).isPrstStd === true);
+check('"PRSRT MKTG" and "PRSRT MKT" read "USPS Marketing Mail"',
+  h.detectJunkIndicia_('PRSRT MKTG\nU.S. POSTAGE PAID').mailClass === 'USPS Marketing Mail' &&
+  h.detectJunkIndicia_('PRSRT MKT\nU.S. POSTAGE PAID').mailClass === 'USPS Marketing Mail');
+
+stubs.ocrText = BCBS_OCR;
+r = h.ocrScanByFilename_('msg-mc-7', '1006899445-036.jpg', false);
+check('BlueCross BlueShield scan reads "USPS Marketing Mail" (MARKETING MAIL imprint)',
+  r.mailClass === 'USPS Marketing Mail' && r.isJunk === true && r.isPrstStd === true);
+
+// The digest names this piece only through the envelope print, so the
+// card check uses the named piece (OCR only, no Gemini identify) —
+// the class lands from the OCR text alone.
+stubs.ocrText = BCBS_OCR;
+card = cardFor('msg-mc-card-4', {
+  senderName: 'BlueCross BlueShield Federal Employee Program', isRealScan: true, hasExplicitSender: true,
+  scanFilename: '1006899445-036.jpg', imageDataUrl: '', returnAddress: 'PO Box 890062, Camp Hill, PA 17089-0062',
+  isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '',
+});
+check('digest card shows "USPS Marketing Mail." for the BlueCross BlueShield piece, from the OCR text alone',
+  allText(card).indexOf('USPS Marketing Mail.') !== -1);
+
+// A stale cached entry — written before the detector knew the
+// "MARKETING MAIL" marking — re-derives its class from the cached
+// text instead of showing no label until the 6-hour cache expires.
+stubs.userCache.put('DU_OCR_msg-mc-cache-1_1006899445-036.jpg', JSON.stringify({
+  text: BCBS_OCR,
+  returnAddress: 'PO Box 890062, Camp Hill, PA 17089-0062',
+  matchedSender: 'BlueCross BlueShield Federal Employee Program',
+  isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false,
+  junkReasons: [], mailClass: '',
+}));
+r = h.ocrScanByFilename_('msg-mc-cache-1', '1006899445-036.jpg', false);
+check('a stale cached entry re-derives "USPS Marketing Mail" from its cached text',
+  r.mailClass === 'USPS Marketing Mail' && r.isJunk === true && r.fromCache === true &&
+  h.getOcrCache_('msg-mc-cache-1', '1006899445-036.jpg').mailClass === 'USPS Marketing Mail');
 
 finish('every real scan shows its mail class');

@@ -775,7 +775,11 @@ function extractCidToFilenameMap_(rawContent) {
  * alternative also matches the current DMM marking "PRSRT STD" (DMM
  * 202.3.5) and tolerates Drive OCR reading the D as an O ("PRSRT STO",
  * as on the Dec 26 CVS scan) — but STO only counts directly after
- * PRSRT/PRST, so a stray "STO" elsewhere cannot flag a piece. The match needs the
+ * PRSRT/PRST, so a stray "STO" elsewhere cannot flag a piece. The
+ * permit imprint can also print the class itself — "MARKETING MAIL"
+ * (DMM 202.3.5, as on the Jul 6 BlueCross BlueShield scan) — and the
+ * MKTG/MKT abbreviations ("PRSRT MKTG", "PRSRT MKT") read the same
+ * way. The match needs the
  * ORG or the hyphenated form, so a bare word "nonprofit" in prose does
  * not flag a piece. "or Current Resident" is addressing, not a mail
  * class, so it is detected but adds no label — the note about it lives
@@ -796,7 +800,7 @@ function extractCidToFilenameMap_(rawContent) {
 function detectJunkIndicia_(text) {
   const source = String(text || '');
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
-  const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST)\b/i.test(source);
+  const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST|MARKETING\s+MAIL|PRSR?T\s+MKTG?)\b/i.test(source);
   const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
   const isPresortedFirstClass = /\b(?:PRE-?SORTED\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
 
@@ -1034,6 +1038,20 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
       // name, or a doubled name) was cleared — otherwise the stale name shows until the
       // 6-hour cache expires.
       if (cached.matchedSender !== oldName) setOcrCache_(messageId, scanFilename, cached);
+    }
+    // A detector fix must land without waiting out the 6-hour cache:
+    // re-derive the mail class from the cached text and re-cache when
+    // it changed, the same way a stale name re-identifies above.
+    var freshJunk = detectJunkIndicia_(cached.text || '');
+    if (freshJunk.mailClass !== (cached.mailClass || '') ||
+        (freshJunk.reasons || []).join('; ') !== (cached.junkReasons || []).join('; ')) {
+      cached.isJunk = freshJunk.isJunk;
+      cached.isCurrentResident = freshJunk.isCurrentResident;
+      cached.isPrstStd = freshJunk.isPrstStd;
+      cached.isNonprofit = freshJunk.isNonprofit;
+      cached.junkReasons = freshJunk.reasons;
+      cached.mailClass = freshJunk.mailClass;
+      setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
   }
