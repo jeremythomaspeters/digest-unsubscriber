@@ -2185,11 +2185,54 @@ function buildDigestCard_(digestData, messageMeta) {
   }
   card.addSection(mailSection);
 
-  // A piece with a real scan is one the bulk run can read and look up;
-  // an ads-only digest has none.
+  // A piece with a real scan is one the bulk and selected runs can
+  // read and look up; an ads-only digest has none.
   const scannable = visibleMailpieces.filter(function (piece) {
     return piece.isRealScan && piece.scanFilename;
   });
+
+  // Pick-and-choose opt-out: with two or more scannable pieces, a
+  // checkbox per piece lets the user opt out from some of them but
+  // not all — the middle ground between the per-piece Opt out button
+  // and "Opt out from all". One scan, or an ads-only digest, has
+  // nothing to choose between, so there is no section then. The
+  // checkbox value is the scan filename; the label is the sender
+  // name when one is known, otherwise the piece's position in the
+  // list ("Unnamed scan 2") — the filename itself never shows on
+  // the card (the Dec 25 card cleanup: no jpeg information).
+  if (scannable.length >= 2) {
+    const selectSection = CardService.newCardSection();
+    const selection = CardService.newSelectionInput()
+      .setType(CardService.SelectionInputType.CHECK_BOX)
+      .setFieldName('selectedScans');
+    scannable.forEach(function (piece, i) {
+      const hasRealName = piece.senderName &&
+        !/^Envelope Scan #/i.test(piece.senderName) &&
+        piece.senderName !== 'Advertiser Campaign';
+      selection.addItem(
+        hasRealName ? piece.senderName : 'Unnamed scan ' + (i + 1),
+        String(piece.scanFilename || ''),
+        false
+      );
+    });
+    selectSection.addWidget(selection);
+    selectSection.addWidget(
+      CardService.newButtonSet()
+        .addButton(
+          CardService.newTextButton()
+            .setText('Opt out from selected')
+            .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+            .setOnClickAction(
+              CardService.newAction()
+                .setFunctionName('handleSelectedOptOutClick')
+                .setParameters({
+                  messageId: String(messageMeta.messageId || '')
+                })
+            )
+        )
+    );
+    card.addSection(selectSection);
+  }
 
   // One tap opts out from every visible scan: "Opt out from all"
   // runs the same OCR + lookup + draft pipeline as the per-piece
@@ -2387,10 +2430,13 @@ function processBulkPiece_(messageId, piece, profile) {
  * @param {{name: string, address: string}} profile Saved user profile.
  * @param {number=} timeBudgetMs Override for the per-run time budget
  *     (tests pass 0 to force everything pending).
+ * @param {string[]=} onlyFilenames When given, only pieces whose scan
+ *     filename matches (case-insensitively) are processed; when
+ *     omitted, every visible real scan is processed.
  * @return {{results: Array, draftsCreated: number, pending: number,
  *     total: number}}
  */
-function runBulkOptOut_(messageId, profile, timeBudgetMs) {
+function runBulkOptOut_(messageId, profile, timeBudgetMs, onlyFilenames) {
   const budget = (typeof timeBudgetMs === 'number') ? timeBudgetMs : BULK_OPT_OUT_TIME_BUDGET_MS;
   const startedAt = Date.now();
 
@@ -2401,8 +2447,13 @@ function runBulkOptOut_(messageId, profile, timeBudgetMs) {
     if (!piece.isRealScan && isUspsHouseSender_(piece.senderName)) return false;
     return true;
   });
+  const allowed = (Array.isArray(onlyFilenames) && onlyFilenames.length > 0)
+    ? onlyFilenames.map(function (f) { return String(f).toLowerCase(); })
+    : null;
   const pieces = visibleMailpieces.filter(function (piece) {
-    return piece.isRealScan && piece.scanFilename;
+    if (!piece.isRealScan || !piece.scanFilename) return false;
+    if (allowed && allowed.indexOf(String(piece.scanFilename).toLowerCase()) === -1) return false;
+    return true;
   });
 
   const processed = getBulkProcessed_(messageId);
@@ -2473,13 +2524,16 @@ function runBulkOptOut_(messageId, profile, timeBudgetMs) {
  * @param {{results: Array, draftsCreated: number, pending: number,
  *     total: number, error?: string}} result
  * @param {string} messageId
+ * @param {string[]=} selectedFilenames The selection this run was
+ *     limited to (empty/absent means all pieces); carried on the
+ *     Continue button so a resume keeps the same selection.
  * @return {CardService.Card}
  */
-function buildBulkOptOutResultCard_(result, messageId) {
+function buildBulkOptOutResultCard_(result, messageId, selectedFilenames) {
   const card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
-        .setTitle('Opt out from all')
+        .setTitle(bulkRunTitle_(selectedFilenames))
         .setSubtitle(result.draftsCreated + ' draft' + (result.draftsCreated === 1 ? '' : 's') + ' created' +
           (result.pending > 0 ? ' · ' + result.pending + ' not yet processed' : ''))
     );
@@ -2527,6 +2581,12 @@ function buildBulkOptOutResultCard_(result, messageId) {
 
   const buttons = CardService.newButtonSet();
   if (result.pending > 0) {
+    // Continue resumes the same run — with the same selection, when
+    // this run had one — so it never drafts for an unselected piece.
+    const continueParams = { messageId: String(messageId || '') };
+    if (Array.isArray(selectedFilenames) && selectedFilenames.length > 0) {
+      continueParams.selectedFilenames = selectedFilenames.join(',');
+    }
     buttons.addButton(
       CardService.newTextButton()
         .setText('Continue')
@@ -2534,7 +2594,7 @@ function buildBulkOptOutResultCard_(result, messageId) {
         .setOnClickAction(
           CardService.newAction()
             .setFunctionName('handleBulkOptOutClick')
-            .setParameters({ messageId: String(messageId || '') })
+            .setParameters(continueParams)
         )
     );
   }
@@ -2550,12 +2610,16 @@ function buildBulkOptOutResultCard_(result, messageId) {
 }
 
 /**
- * Handler for the digest card's "Opt out from all" button: runs the
- * bulk pipeline over the digest and pushes the results card on top of
- * the digest card, so the digest is one tap back. Drafts only —
- * nothing is ever sent. The saved name and address and the Gemini
- * key are checked first: without them there is nothing to draft with
- * or look up, so a short card says so instead of starting the run.
+ * Handler for the digest card's "Opt out from all" button — and for
+ * the results card's Continue button: runs the bulk pipeline over the
+ * digest and pushes the results card on top of the digest card, so
+ * the digest is one tap back. Drafts only — nothing is ever sent.
+ * When e.parameters.selectedFilenames carries a comma-joined list
+ * (a selected run, or its Continue tap), only those scans are
+ * processed; without it, every visible scan is. The saved name and
+ * address and the Gemini key are checked first: without them there
+ * is nothing to draft with or look up, so a short card says so
+ * instead of starting the run.
  *
  * @param {Object} e Apps Script event object.
  * @return {CardService.ActionResponse}
@@ -2563,6 +2627,9 @@ function buildBulkOptOutResultCard_(result, messageId) {
 function handleBulkOptOutClick(e) {
   const params = (e && e.parameters) || {};
   const messageId = String(params.messageId || '');
+  // A Continue tap on a selected run carries the selection along;
+  // without it the run covers every visible scan.
+  const onlyFilenames = parseSelectedFilenamesParam_(params.selectedFilenames);
 
   const accessToken = getGmailAccessToken_(e);
   if (accessToken) {
@@ -2574,13 +2641,13 @@ function handleBulkOptOutClick(e) {
     const card = CardService.newCardBuilder()
       .setHeader(
         CardService.newCardHeader()
-          .setTitle('Opt out from all')
+          .setTitle(bulkRunTitle_(onlyFilenames))
           .setSubtitle('Mailing info needed first')
       );
     const section = CardService.newCardSection();
     section.addWidget(
       CardService.newTextParagraph().setText(
-        'Opting out from all needs your name and mailing address first — the drafts are addressed with them. Save them once and the drafts are ready to review.'
+        'Opting out needs your name and mailing address first — the drafts are addressed with them. Save them once and the drafts are ready to review.'
       )
     );
     section.addWidget(
@@ -2603,13 +2670,13 @@ function handleBulkOptOutClick(e) {
     const card = CardService.newCardBuilder()
       .setHeader(
         CardService.newCardHeader()
-          .setTitle('Opt out from all')
+          .setTitle(bulkRunTitle_(onlyFilenames))
           .setSubtitle('Gemini API key needed')
       );
     const section = CardService.newCardSection();
     section.addWidget(
       CardService.newTextParagraph().setText(
-        'Opting out from all needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
+        'Opting out needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
       )
     );
     section.addWidget(
@@ -2630,13 +2697,13 @@ function handleBulkOptOutClick(e) {
 
   let result;
   try {
-    result = runBulkOptOut_(messageId, profile);
+    result = runBulkOptOut_(messageId, profile, undefined, onlyFilenames);
   } catch (err) {
     result = { results: [], draftsCreated: 0, pending: 0, total: 0, error: 'Bulk opt-out failed: ' + err.message };
   }
 
   return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(buildBulkOptOutResultCard_(result, messageId)))
+    .setNavigation(CardService.newNavigation().pushCard(buildBulkOptOutResultCard_(result, messageId, onlyFilenames)))
     .build();
 }
 
@@ -2651,6 +2718,73 @@ function handleBulkBackToDigest(e) {
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().popCard())
     .build();
+}
+
+/**
+ * Title for a bulk run's cards: "Opt out from selected" when the run
+ * is limited to a checkbox selection, "Opt out from all" otherwise.
+ *
+ * @param {string[]|null} onlyFilenames
+ * @return {string}
+ */
+function bulkRunTitle_(onlyFilenames) {
+  return (Array.isArray(onlyFilenames) && onlyFilenames.length > 0)
+    ? 'Opt out from selected' : 'Opt out from all';
+}
+
+/**
+ * Normalizes a CHECK_BOX SelectionInput value from the event form
+ * input: an array of selected values stays an array, a single string
+ * becomes a one-item array, and a missing or empty value becomes an
+ * empty array.
+ *
+ * @param {*} value e.formInput.selectedScans
+ * @return {string[]}
+ */
+function normalizeSelectedScans_(value) {
+  if (Array.isArray(value)) {
+    return value.filter(function (v) { return !!v; }).map(String);
+  }
+  if (value === undefined || value === null || value === '') return [];
+  return [String(value)];
+}
+
+/**
+ * Parses the selectedFilenames action parameter (comma-joined scan
+ * filenames, carried on the results card's Continue button): null
+ * when absent or empty, so the run covers all pieces.
+ *
+ * @param {*} param e.parameters.selectedFilenames
+ * @return {string[]|null}
+ */
+function parseSelectedFilenamesParam_(param) {
+  if (param === undefined || param === null) return null;
+  const names = String(param).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  return names.length > 0 ? names : null;
+}
+
+/**
+ * Handler for the digest card's "Opt out from selected" button:
+ * runs the bulk pipeline over only the checked pieces. With nothing
+ * checked, a notification says so and nothing is drafted. Otherwise
+ * it hands the normalized selection to the bulk handler as an action
+ * parameter and lets that path run it — the same gates, time budget,
+ * processed record, and results card.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleSelectedOptOutClick(e) {
+  const formInput = (e && e.formInput) || {};
+  const selected = normalizeSelectedScans_(formInput.selectedScans);
+  if (selected.length === 0) {
+    return CardService.newActionResponseBuilder()
+      .setNotification(CardService.newNotification().setText('Select at least one mailpiece first.'))
+      .build();
+  }
+  const nextEvent = Object.assign({}, e || {});
+  nextEvent.parameters = Object.assign({}, (e && e.parameters) || {}, { selectedFilenames: selected.join(',') });
+  return handleBulkOptOutClick(nextEvent);
 }
 
 /**
