@@ -65,11 +65,11 @@ check('empty company name is rejected with a notification', !!emptyName.notifica
 
 // 1d. The draft greeting never uses a placeholder, even if one slips through.
 check('draft body greets a real name',
-  h.buildOptOutEmailBody_('Acme Corp', 'Jeremy Peters', '123 Main St').indexOf('Hello Acme Corp Privacy') === 0);
+  h.buildOptOutEmailBody_('Acme Corp', 'Alex Morgan', '123 Main St').indexOf('Hello Acme Corp Privacy') === 0);
 check('draft body falls back for a placeholder name',
-  h.buildOptOutEmailBody_('Envelope Scan #2', 'Jeremy Peters', '123 Main St').indexOf('Hello Marketing Department Privacy') === 0);
+  h.buildOptOutEmailBody_('Envelope Scan #2', 'Alex Morgan', '123 Main St').indexOf('Hello Marketing Department Privacy') === 0);
 check('draft body falls back for an empty name',
-  h.buildOptOutEmailBody_('', 'Jeremy Peters', '123 Main St').indexOf('Hello Marketing Department Privacy') === 0);
+  h.buildOptOutEmailBody_('', 'Alex Morgan', '123 Main St').indexOf('Hello Marketing Department Privacy') === 0);
 
 // 1e. A confirmed OCR match enriches the digest card: the piece gets a
 // real name and the OCR return address, and the Opt out flow uses them.

@@ -29,8 +29,8 @@ const CLIPPED_OCR = [
   'Do Not Remit Payment to this Address',
   'Temp - Return Service Requested',
   'ADDRESSEE',
-  'JEREMY T PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002-4343',
+  'ALEX T MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701-1234',
   'PRESORTED FIRST-CLASS MAIL U.S. POSTAGE PAID',
   'DPCH',
   'FIRST-CLASS',
@@ -46,9 +46,9 @@ const FULL_OCR = [
   'Temp - Return Service Requested',
   'FIRST-CLASS',
   'ADDRESSEE:',
-  'JEREMY T PETERS',
-  '352 VALLEY BROOK RD APT C4',
-  'AMBLER PA 19002-4343',
+  'ALEX T MORGAN',
+  '123 MAIN ST APT 4',
+  'SPRINGFIELD IL 62701-1234',
   'PRESORTED',
   'FIRST-CLASS MAIL',
   'U.S. POSTAGE PAID',
@@ -56,8 +56,8 @@ const FULL_OCR = [
 ].join('\n');
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701-1234');
 stubs.fakeMessage = {
   getAttachments: () => [
     { getName: () => '1009067607-036.jpg', copyBlob: () => ({}) },
@@ -91,7 +91,7 @@ check('street key skips the suite',
 check('street key handles a spelled-out number',
   h.senderAddressKey_('One CVS Drive, Mail Code 1107, Woonsocket, RI 02896-0811') === '1-cvs-dr-02896');
 check('no address anchor means no key',
-  h.senderAddressKey_('Ambler, PA 19002') === '');
+  h.senderAddressKey_('Springfield, IL 62701') === '');
 
 // A fragment is never remembered.
 h.rememberSenderByAddress_('PO Box 600, Oaks, PA 19456-0600', 'CPL');

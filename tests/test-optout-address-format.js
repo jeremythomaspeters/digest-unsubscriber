@@ -10,74 +10,74 @@ function check(name, fn) {
 
 check('full address with apartment, comma form, is three lines', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
 });
 
 check('address without an apartment is three lines', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd, Ambler, PA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St, Springfield, IL 62701'),
+    'Alex Morgan\n123 Main St\nSpringfield, IL 62701');
 });
 
 check('apartment as its own comma part stays on the street line', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd, APT C4, Ambler, PA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd, APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St, APT 4, Springfield, IL 62701'),
+    'Alex Morgan\n123 Main St, APT 4\nSpringfield, IL 62701');
 });
 
 check('newline-separated address formats the same way', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4\nAmbler, PA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4\nSpringfield, IL 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4\nAmbler\nPA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4\nSpringfield\nIL 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
 });
 
 check('state and ZIP as separate comma parts join into one city line', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA, 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd, APT C4, Ambler, PA, 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd, APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St, APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St, APT 4\nSpringfield, IL 62701');
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4\nAmbler\nPA\n19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4\nSpringfield\nIL\n62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA, 19002-4343'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002-4343');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701-1234'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701-1234');
 });
 
 check('ZIP+4 stays on the city line', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002-4343');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL 62701-1234'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701-1234');
 });
 
 check('single-part address with no separators is left on one line', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Jeremy Peters', '123 Main St'),
-    'Jeremy Peters\n123 Main St');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St'),
+    'Alex Morgan\n123 Main St');
 });
 
 check('empty address is just the name', () => {
-  assert.strictEqual(h.formatMailingAddress_('Jeremy Peters', ''), 'Jeremy Peters');
-  assert.strictEqual(h.formatMailingAddress_('Jeremy Peters', '   '), 'Jeremy Peters');
+  assert.strictEqual(h.formatMailingAddress_('Alex Morgan', ''), 'Alex Morgan');
+  assert.strictEqual(h.formatMailingAddress_('Alex Morgan', '   '), 'Alex Morgan');
 });
 
 check('the opt-out email body shows the three-line block', () => {
-  const body = h.buildOptOutEmailBody_('Acme Corp', 'Jeremy Peters', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
-  assert.ok(body.indexOf('Name and address to suppress:\nJeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002\n') !== -1);
-  assert.ok(body.indexOf('Thank you,\nJeremy Peters') !== -1);
+  const body = h.buildOptOutEmailBody_('Acme Corp', 'Alex Morgan', '123 Main St APT 4, Springfield, IL 62701');
+  assert.ok(body.indexOf('Name and address to suppress:\nAlex Morgan\n123 Main St APT 4\nSpringfield, IL 62701\n') !== -1);
+  assert.ok(body.indexOf('Thank you,\nAlex Morgan') !== -1);
 });
 
 // The Mailing Address card shows the same three-line form, so the city
 // lands on the third line however the address was saved — no hand-edit
 // of the stored address needed.
 function addressCardTextFor(storedAddress) {
-  h.stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
+  h.stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
   h.stubs.userProps.setProperty('DU_USER_ADDRESS', storedAddress);
   const card = h.buildMailingAddressCard_();
   h.stubs.userProps.deleteProperty('DU_USER_NAME');
@@ -89,14 +89,14 @@ function addressCardTextFor(storedAddress) {
 
 check('mailing address card shows the city on the third line for the comma form', () => {
   assert.strictEqual(
-    addressCardTextFor('352 Valley Brook Rd APT C4, Ambler, PA, 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    addressCardTextFor('123 Main St APT 4, Springfield, IL, 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
 });
 
 check('mailing address card shows the city on the third line for the hand-edited newline form', () => {
   assert.strictEqual(
-    addressCardTextFor('352 Valley Brook Rd APT C4\nAmbler, PA 19002'),
-    'Jeremy Peters\n352 Valley Brook Rd APT C4\nAmbler, PA 19002');
+    addressCardTextFor('123 Main St APT 4\nSpringfield, IL 62701'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
 });
 
 console.log('opt-out address format: ' + passed + '/11 checks passed');

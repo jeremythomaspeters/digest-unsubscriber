@@ -11,10 +11,10 @@
 // The email lookup no longer fetches company pages (option B, Dec 24):
 // it is search-only. Its result pages are shown as links, and a lookup
 // can return any company's page, so openLinkUrlPrefixes is just the
-// match-all wildcard "*" — no hardcoded list (Jeremy prefers the
+// match-all wildcard "*" — no hardcoded list (the user prefers the
 // wildcard over the hardcoded list, Dec 24). Google's docs allow it when
 // the functionality requires it, and warn it can prolong the add-on
-// review. The editor does accept it — Jeremy got the wildcard-only
+// review. The editor does accept it — the user got the wildcard-only
 // manifest to save Dec 24 (the earlier save failure was the Drive
 // Services conflict / stale editor state, not the wildcard).
 // The urlFetchWhitelist still covers only the two fixed endpoints the
@@ -73,7 +73,7 @@ check('Gemini lookup URL is covered by the urlFetchWhitelist',
 
 check('openLinkUrlPrefixes covers the Giant opt-out page',
   covers(linkList, 'https://giantfoodstores.com/privacy-center'));
-check('openLinkUrlPrefixes covers the Ambler Ambulance site',
+check('openLinkUrlPrefixes covers the Springfield Ambulance site',
   covers(linkList, 'https://amblerambulance.org/'));
 
 // No hardcoded company directory any more (AI-only, Dec 25): nothing

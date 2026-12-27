@@ -23,8 +23,8 @@ stubs.fakeMessage = fakeDigestMessage();
 
 // A fresh messageId per case: ocrScanByFilename_ caches by messageId, so
 // reusing one would return the first case's cached result.
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.identifyReply = { companyName: 'Capital One' };
 function ocrCard(messageId) {

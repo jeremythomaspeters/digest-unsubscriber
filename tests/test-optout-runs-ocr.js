@@ -7,8 +7,8 @@
 const h = require('./harness.js');
 const { check, finish, allWidgets, allText, stubs } = h;
 
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.identifyReply = (prompt) => {
   if (prompt.indexOf('United Healthcare') !== -1) return { companyName: 'UnitedHealthcare' };
