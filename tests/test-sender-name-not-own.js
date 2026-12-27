@@ -33,6 +33,7 @@ const { check, finish, stubs } = h;
 
 stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
+stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 
 // Drive OCR's exact text for the Aug 20 PennDOT scan
 // (1014406225-036.jpg).
@@ -82,9 +83,9 @@ check('a name containing the recipient is rejected',
   h.nameHasOwnName_(BAD_NAME) === true
   && h.nameHasOwnName_('Pennsylvania Democratic Party') === false);
 
-// End to end, fresh scan: Gemini names nothing (as in production),
-// the fallback finds no anchor, and the card gets a blank name
-// instead of the recipient's.
+// End to end, fresh scan: Gemini names nothing (the single-call
+// miss seen in production — see below), the fallback finds no
+// anchor, and the card gets a blank name instead of the recipient's.
 stubs.identifyReply = () => ({ companyName: '' });
 stubs.ocrText = PENNDOT_OCR;
 stubs.fakeMessage = {
@@ -112,5 +113,25 @@ check('reopen clears the stale cached recipient name',
   reopened.matchedSender === '' && stubs.driveCreateCalls === 0);
 check('the cache no longer holds the recipient name',
   h.getOcrCache_('msg-penndot-2', '1014406225-036.jpg').matchedSender === '');
+
+// Gemini does name this envelope when asked — verified live Dec 27,
+// 2026, running the add-on's exact identify prompt against this
+// exact OCR text twice, and it returned "Pennsylvania Department
+// of Transportation" both times. The blank above was a single-call
+// miss, not the prompt (which already asks for the sender by name,
+// and a government department counts). A fresh scan with Gemini
+// naming it gets the name, and a blank cached name re-identifies
+// on the next open, so the card picks it up without waiting out
+// the 6-hour cache.
+stubs.identifyReply = () => ({ companyName: 'Pennsylvania Department of Transportation' });
+stubs.ocrText = PENNDOT_OCR;
+stubs.fakeMessage = {
+  getAttachments: () => [
+    { getName: () => '1014406225-036.jpg', copyBlob: () => ({}) },
+  ],
+};
+const named = h.ocrScanByFilename_('msg-penndot-3', '1014406225-036.jpg', true);
+check('Gemini naming the envelope names the card',
+  named.matchedSender === 'Pennsylvania Department of Transportation');
 
 finish('the recipient is not the sender');
