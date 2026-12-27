@@ -9,13 +9,13 @@
 // envelope's return block has no street address and no P.O. Box —
 // "Bureau of Driver Licensing / Harrisburg, PA 17104-2516" — so the
 // return-address fallback's street anchor fell through to the only
-// street match in the text, the delivery address "123 CEDAR CREEK
+// street match in the text, the delivery address "123 MAIN ST
 // RD", and walked up from it. The line above the anchor is the
 // recipient's name on the same line ("ALEX TAYLOR MORGAN 123
-// CEDAR CREEK RD APT 4"), and the own-name guard missed it
+// MAIN ST APT 4"), and the own-name guard missed it
 // because the saved profile name ("Alex Morgan") leaves out the
 // middle name. The line above that is the indicia word "PENNDOT",
-// so the fallback joined the two into "Penndot Alex Taylor Morgan
+// so the fallback joined the two into "Penndot Alex Taylor
 // Morgan".
 //
 // Fix, in three layers: the street anchor never lands on the user's
@@ -48,8 +48,8 @@ const PENNDOT_OCR = [
   'US POSTAGE PAID',
   'PENNDOT',
   'ALEX TAYLOR MORGAN 123 MAIN ST APT 4',
-  'AMBLER',
-  'PA 62701',
+  'SPRINGFIELD',
+  'IL 62701',
   'SIGNATURE',
   '022 GTEUAP1 62701',
 ].join('\n');
@@ -70,7 +70,7 @@ check('return address stays blank, not the delivery address',
 check('own street is recognised, other streets are not',
   h.isOwnStreet_('123 MAIN ST') === true
   && h.isOwnStreet_('510 N Third Street') === false
-  && h.isOwnStreet_('352 Main St') === false
+  && h.isOwnStreet_('123 Oak Ave') === false
   && h.isOwnStreet_('100 Race St') === false);
 
 // The own-name check: a middle name does not hide the recipient.

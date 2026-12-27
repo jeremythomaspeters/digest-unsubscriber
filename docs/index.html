@@ -13,14 +13,16 @@
 </head>
 <body>
   <h1>Snail Mail Unsubscriber</h1>
-  <p>Snail Mail Unsubscriber is an email add-on that helps you stop unwanted physical mail. Open any daily digest email and the add-on lists the senders of the mailpieces in it, then gives you an opt-out action for each one: a pre-filled email draft, a link to the sender's opt-out web form, or a company email you enter yourself to draft to.</p>
+  <p>Snail Mail Unsubscriber is an email add-on that helps you stop unwanted physical mail. Open any daily digest email and the add-on lists the senders of the mailpieces in it, then gives you an opt-out action for each one: a pre-filled email draft to a contact email the add-on found, or a link to the sender's opt-out web form.</p>
   <h2>What it does</h2>
   <ul>
     <li>Reads only the digest email you have open, and lists the senders of the mail shown in it.</li>
     <li>Separates real envelope scans from advertiser campaign art.</li>
     <li>For a real envelope scan with no return address in the digest text, tapping Opt out reads it off the envelope image first.</li>
-    <li>Flags mail marked "or Current Resident" or bulk Marketing Mail as mail that cannot be opted out of.</li>
-    <li>Never unsubscribes you from the digest itself, never sends email without you reviewing the draft first, and runs entirely inside your own account with no external servers.</li>
+    <li>Shows each scan's class of mail as plain text (First-Class Mail, USPS Marketing Mail, Nonprofit).</li>
+    <li>Mail addressed to "or Current Resident" can be opted out of through the national opt-out registries or by asking the sender directly.</li>
+    <li>Opening a digest also sends text read from envelopes to Gemini to identify the sender, once your key, name, and address are all saved — your saved name and address are removed from that text first, but it may include other names on the mail.</li>
+    <li>Never unsubscribes you from the digest itself, never sends email without you reviewing the draft first, and runs inside your own account — the optional Gemini lookup and sender identification call Google's Gemini API with your own key, only once your key, name, and address are all saved.</li>
   </ul>
   <p>Get the daily digest here: <a href="https://informeddelivery.usps.com">https://informeddelivery.usps.com</a></p>
   <p>Support: <a href="mailto:valleycrook17@gmail.com">valleycrook17@gmail.com</a></p>

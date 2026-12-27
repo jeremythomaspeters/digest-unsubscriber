@@ -119,6 +119,8 @@ check('results list every piece with its outcome',
   resultText.indexOf('First National Bank') !== -1 &&
   resultText.indexOf('Acme Health Group') !== -1 &&
   (resultText.match(/Draft created/g) || []).length === 2);
+check('each drafted row says to check the address first',
+  (resultText.match(/check this address first/g) || []).length === 2);
 check('results say nothing was sent',
   resultText.indexOf('Drafts are in your Gmail Drafts — nothing was sent.') !== -1);
 check('results card has a Back to digest button and no Continue button',
@@ -154,6 +156,11 @@ check('not-found piece gets no draft',
 check('not-found piece is listed as such',
   allText(notFoundCard).indexOf('No Email Company') !== -1 &&
   allText(notFoundCard).indexOf('No email found') !== -1);
+check('the note appears once per drafted row, never on a non-drafted row',
+  (pageOnlyText.match(/check this address first/g) || []).length ===
+    (pageOnlyText.match(/Draft created/g) || []).length &&
+  (allText(notFoundCard).match(/check this address first/g) || []).length ===
+    (allText(notFoundCard).match(/Draft created/g) || []).length);
 
 // --- A piece with no sender name at all gets no draft ---
 stubs.ocrText = 'ALEX MORGAN\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701\nPRESORTED FIRST-CLASS MAIL U.S. POSTAGE PAID';

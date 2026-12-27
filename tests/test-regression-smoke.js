@@ -107,6 +107,8 @@ check('Valpak piece still flagged junk', valpak && valpak.isJunk === true);
 // published, it finds nothing and offers the registries instead of a
 // draft to the dead address.
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.geminiReply = null;
 stubs.geminiCalls = 0;
 const giantCard = h.buildSenderOptOutCard_({

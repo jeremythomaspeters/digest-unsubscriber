@@ -1,6 +1,6 @@
 # Privacy Policy — Digest Unsubscriber
 
-**Effective date:** December 25, 2026
+**Effective date:** December 27, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
@@ -38,8 +38,9 @@ described in this policy:
   app** — lets the optional scan OCR upload an envelope image to your own
   Google Drive as a temporary document, read it as text, and delete it,
   as described in "Optional scan OCR" below.
-- **Connect to an external service** — lets the optional email lookup call
-  Google's Gemini API, only when you tap the button, as described in
+- **Connect to an external service** — lets the optional email lookup and
+  sender identification call Google's Gemini API, only once your Gemini API
+  key, name, and mailing address are all saved, as described in
   "Optional email lookup" below.
 
 ## Information the add-on stores
@@ -57,15 +58,21 @@ If you choose to enter it, the add-on stores:
 
 That information is stored in Google Apps Script UserProperties, inside your
 own Google account. It is never sent to any external server, except that
-your API key is sent to Google's Gemini API only when you tap the email
-lookup button (see below).
+your API key is sent to Google's Gemini API when the add-on calls it (see
+below). Your saved name and mailing address are removed from any envelope
+text sent to Gemini first, so they are not part of what is sent.
 
 ## Information the add-on reads
 
 When you open a digest email, the add-on reads that email only: the sender
 names, mailpiece counts, and the envelope-scan and campaign images attached to it. That content is processed
-inside your Google account to build the card you see. It is not sent
-anywhere, shared with anyone, or stored outside your account.
+inside your Google account to build the card you see. It is not shared with
+anyone, or stored outside your account. One exception: when a digest opens,
+text read from envelope scans is sent to Google's Gemini API to identify the
+sender, once your Gemini API key, name, and mailing address are all saved —
+your saved name and address are removed from that text first, but it may
+include other names on the mail. If any of the three is missing, Gemini is
+not called at all.
 
 ## Optional scan OCR
 
@@ -77,7 +84,11 @@ to you on the opt-out card so you can check it before trusting it. When
 the digest did not name the sender, the OCR text is also sent to
 Google's Gemini API (using your own API key, see below) to identify the
 company that sent the envelope — no company names are stored in the
-add-on itself. The image is never sent to any third-party service. If
+add-on itself. That only happens once your Gemini API key, name, and
+mailing address are all saved: your saved name and address are removed
+from the text first, but it may include other names on the mail. The
+same identification also runs when a digest opens, for scans the digest
+did not name. The image is never sent to any third-party service. If
 the scan cannot be read, the opt-out card says so instead of silently
 opening without an address.
 
@@ -85,10 +96,13 @@ opening without an address.
 
 When an opt-out card opens, the add-on automatically searches the web
 for the company's published contact email. This feature is off unless
-you set it up yourself: it needs your own Gemini API key, which you
-enter from the add-on's ⋮ menu ("Email Lookup"). Your key is stored in your own account
-settings and is only sent to Google's Gemini API when the add-on
-searches for a contact email.
+you set it up yourself: it needs your own Gemini API key, your name,
+and your mailing address — all three saved, from the add-on's ⋮ menu
+("Email Lookup" for the key, "Mailing Address" for the name and
+address). Gemini is only called once all three are saved; if any of the
+three is missing, the add-on does not call Gemini at all. Your key is
+stored in your own account settings and is only sent to Google's Gemini
+API when the add-on searches for a contact email.
 
 Only the sender name and the return address are sent, and only in that
 moment. The search finds a candidate email, the page it is published
@@ -107,8 +121,9 @@ created until you tap to use the email that was found.
 ## What the add-on does not do
 
 - **No external servers.** The add-on makes no calls to any server outside
-  Google's services, except for the optional email lookup above, which
-  calls Google's Gemini API with your own key and only when you tap it.
+  Google's services, except for the optional email lookup and sender
+  identification above, which call Google's Gemini API with your own key
+  and only once your key, name, and address are all saved.
   It never fetches company pages.
 - **No sharing.** Your information is not sold, rented, or shared with any
   third party.
