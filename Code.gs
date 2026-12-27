@@ -2185,188 +2185,92 @@ function buildDigestCard_(digestData, messageMeta) {
   }
   card.addSection(mailSection);
 
-  // One Gemini call over the day's scans, instead of one per scan:
-  // "Summarize today's mail" sends the visible envelope scans to
-  // Gemini as image parts and shows the short summary it returns.
-  // Shown only when at least one visible piece has a real scan to
-  // send — an ads-only digest has nothing to summarize.
+  // A piece with a real scan is one the bulk run can read and look up;
+  // an ads-only digest has none.
   const scannable = visibleMailpieces.filter(function (piece) {
     return piece.isRealScan && piece.scanFilename;
   });
+
+  // One tap opts out from every visible scan: "Opt out from all"
+  // runs the same OCR + lookup + draft pipeline as the per-piece
+  // Opt out button, one piece at a time, and reports each outcome.
+  // Its own section, shown only when at least one visible piece has
+  // a real scan. The per-piece Opt out buttons are untouched.
   if (scannable.length > 0) {
-    const summarySection = CardService.newCardSection();
-    summarySection.addWidget(
+    const bulkSection = CardService.newCardSection();
+    bulkSection.addWidget(
       CardService.newButtonSet()
         .addButton(
           CardService.newTextButton()
-            .setText("Summarize today's mail")
+            .setText('Opt out from all')
             .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
             .setOnClickAction(
               CardService.newAction()
-                .setFunctionName('handleSummarizeMailClick')
+                .setFunctionName('handleBulkOptOutClick')
                 .setParameters({
-                  messageId: String(messageMeta.messageId || ''),
-                  scanFilenames: scannable.map(function (piece) { return piece.scanFilename; }).join(',')
+                  messageId: String(messageMeta.messageId || '')
                 })
             )
         )
     );
-    card.addSection(summarySection);
+    card.addSection(bulkSection);
   }
 
   return card.build();
 }
 
+/* ==========================================================================
+ * BULK OPT-OUT ("Opt out from all")
+ * ========================================================================== */
+
+// Bulk opt-out: pieces already handled are remembered for 1 day, so a
+// "Continue" tap — or a second tap on the same digest — never drafts
+// twice for the same piece. The record is per scan filename, keyed by
+// message id, in the per-user cache.
+var BULK_OPT_OUT_TTL_SECONDS = 86400; // 1 day
+
+// A card action must answer within ~30 seconds, and a fresh piece
+// costs an OCR plus up to two Gemini calls — so the bulk run stops
+// starting new pieces after ~25 seconds. The rest are listed as not
+// yet processed and wait for a Continue tap.
+var BULK_OPT_OUT_TIME_BUDGET_MS = 25000;
+
+function bulkProcessedKey_(messageId) {
+  return 'DU_BULK_' + messageId;
+}
+
 /**
- * Summarizes one digest's mail in a single Gemini vision call: the
- * visible envelope scans go in as image parts, and Gemini identifies
- * the sender and recipient of each envelope and summarizes the mail
- * at about 100 characters per piece — the Home Assistant Mail-and-Packages
- * "grid image" idea, without building a literal PNG grid (Apps
- * Script has no image library, so multiple image parts in one call
- * are the equivalent). The summary is cached for 6 hours per message,
- * mirroring the OCR cache, so repeat taps are free.
+ * Pieces already handled by a bulk run on this digest: a map from
+ * lower-cased scan filename to the recorded outcome ({status,
+ * senderName, email, pageUrl, message}). An older plain list of
+ * filenames reads back as status 'already'.
  *
  * @param {string} messageId
- * @param {string[]} scanFilenames Scan filenames from the digest card.
- * @return {{status: string, summary: string, message: string, cached: boolean}}
- *   status: 'found' | 'no_key' | 'no_scans' | 'error'
+ * @return {Object}
  */
-function summarizeMailScans_(messageId, scanFilenames) {
-  if (messageId) {
-    const cached = getSummaryCache_(messageId);
-    if (cached) {
-      return { status: 'found', summary: cached, message: '', cached: true };
-    }
-  }
-
-  const apiKey = getLookupApiKey_();
-  if (!apiKey) {
-    return { status: 'no_key', summary: '', message: '', cached: false };
-  }
-
-  // Gather the scans from the open message's attachments, matched by
-  // filename the same way the OCR path does. A scan with no matching
-  // attachment is skipped silently — the summary covers what is there.
-  const images = [];
+function getBulkProcessed_(messageId) {
   try {
-    const message = GmailApp.getMessageById(messageId);
-    const attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
-    const byName = {};
-    for (let i = 0; i < attachments.length; i++) {
-      const name = String(attachments[i].getName() || '').toLowerCase();
-      if (name) byName[name] = attachments[i];
-    }
-    const wanted = scanFilenames || [];
-    for (let j = 0; j < wanted.length; j++) {
-      const att = byName[String(wanted[j] || '').toLowerCase()];
-      if (!att) continue;
-      try {
-        const bytes = att.getBytes();
-        if (!bytes || !bytes.length) continue;
-        images.push({
-          mimeType: att.getContentType() || 'image/jpeg',
-          base64: Utilities.base64Encode(bytes)
-        });
-      } catch (err) {
-        Logger.log('Summary scan skipped: ' + err);
-      }
-    }
-  } catch (err) {
-    return { status: 'error', summary: '', message: 'Could not read the digest scans: ' + err.message, cached: false };
-  }
-
-  if (images.length === 0) {
-    return { status: 'no_scans', summary: '', message: '', cached: false };
-  }
-
-  let summary;
-  try {
-    summary = summarizeScansViaGemini_(apiKey, images);
-  } catch (err) {
-    return { status: 'error', summary: '', message: 'Gemini summary failed: ' + err.message, cached: false };
-  }
-  if (!summary) {
-    return { status: 'error', summary: '', message: 'Gemini returned no summary.', cached: false };
-  }
-
-  if (messageId) setSummaryCache_(messageId, summary);
-  return { status: 'found', summary: summary, message: '', cached: false };
-}
-
-/**
- * One Gemini vision call over the given envelope scans: the prompt
- * text plus one inline image part per scan. Plain text in, plain
- * text out — no Search grounding, the envelopes are the source.
- *
- * @param {string} apiKey
- * @param {{mimeType: string, base64: string}[]} images
- * @return {string} The summary text, or ''.
- */
-function summarizeScansViaGemini_(apiKey, images) {
-  const prompt =
-    'These are incoming mail envelopes. ' +
-    '1. Identify the sender and recipient for each piece of mail visible. ' +
-    '2. Group the mail by recipient if there are multiple household members. ' +
-    '3. Keep each piece to one short line (sender — recipient), about 100 characters per piece. ' +
-    'Reply with the summary text only.';
-
-  const parts = [{ text: prompt }];
-  for (let i = 0; i < images.length; i++) {
-    parts.push({
-      inline_data: {
-        mime_type: images[i].mimeType,
-        data: images[i].base64
-      }
-    });
-  }
-
-  const payload = {
-    contents: [{ parts: parts }]
-  };
-
-  const response = UrlFetchApp.fetch(LOOKUP_GEMINI_URL + '?key=' + encodeURIComponent(apiKey), {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  });
-
-  const code = response.getResponseCode();
-  if (code !== 200) {
-    throw new Error('Gemini API returned HTTP ' + code);
-  }
-
-  const data = JSON.parse(response.getContentText() || '{}');
-  const candidate = (data.candidates && data.candidates[0]) || {};
-  const text = ((candidate.content && candidate.content.parts) || [])
-    .map(function (p) { return p.text || ''; }).join('\n');
-  return normalizeWhitespace_(text);
-}
-
-// A digest summary lives in the per-user cache for 6 hours, like an
-// OCR result: same key shape, same TTL, same best-effort rule — a
-// cache failure must not break the tap.
-function summaryCacheKey_(messageId) {
-  return 'DU_SUMMARY_' + messageId;
-}
-
-function getSummaryCache_(messageId) {
-  try {
-    const raw = CacheService.getUserCache().get(summaryCacheKey_(messageId));
-    if (!raw) return null;
+    const raw = CacheService.getUserCache().get(bulkProcessedKey_(messageId));
+    if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.summary) return parsed.summary;
-  } catch (err) { /* fall through and re-summarize */ }
-  return null;
+    if (Array.isArray(parsed)) {
+      const map = {};
+      parsed.forEach(function (f) {
+        if (f) map[String(f).toLowerCase()] = { status: 'already' };
+      });
+      return map;
+    }
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch (err) { /* fall through: nothing processed yet */ }
+  return {};
 }
 
-function setSummaryCache_(messageId, summary) {
+function setBulkProcessed_(messageId, processed) {
   try {
     CacheService.getUserCache().put(
-      summaryCacheKey_(messageId),
-      JSON.stringify({ summary: summary }),
-      OCR_CACHE_TTL_SECONDS
+      bulkProcessedKey_(messageId),
+      JSON.stringify(processed || {}),
+      BULK_OPT_OUT_TTL_SECONDS
     );
   } catch (err) {
     // Cache is best-effort; a failure here must not break the tap.
@@ -2374,36 +2278,338 @@ function setSummaryCache_(messageId, summary) {
 }
 
 /**
- * Builds the card that shows one digest's mail summary: the returned
- * text, or the key notice, the no-scans note, or the error — with a
- * way back to the digest card underneath.
+ * Runs one visible real-scan mailpiece through the same pipeline the
+ * per-piece Opt out button uses: OCR via ocrScanByFilename_ when the
+ * return address or sender name is missing (6-hour cache), identify
+ * the sender (digest name, OCR, or remembered name), then the Gemini
+ * email lookup (7-day cache). A found email drafts immediately with
+ * the same subject and body as the individual flow — drafts only,
+ * nothing is ever sent. A piece with no email but an opt-out page is
+ * web-form-only; a piece with no sender name at all is unidentified.
  *
- * @param {{status: string, summary: string, message: string, cached: boolean}} result
+ * @param {string} messageId
+ * @param {Object} piece A parsed mailpiece (see parseDigestHtml).
+ * @param {{name: string, address: string}} profile Saved user profile.
+ * @return {{scanFilename: string, senderName: string, status: string,
+ *     email: string, pageUrl: string, message: string}}
+ *   status: 'draft' | 'page_only' | 'not_found' | 'unidentified' | 'error'
+ */
+function processBulkPiece_(messageId, piece, profile) {
+  const outcome = {
+    scanFilename: piece.scanFilename || '',
+    senderName: piece.senderName || '',
+    status: '',
+    email: '',
+    pageUrl: '',
+    message: ''
+  };
+
+  let senderName = piece.senderName || '';
+  let hasExplicitSender = !!piece.hasExplicitSender;
+  let returnAddress = piece.returnAddress || '';
+
+  // Same as the individual Opt out tap: read the scan first when the
+  // return address or the sender name is missing.
+  if (piece.isRealScan && (!returnAddress || !hasExplicitSender) && piece.scanFilename) {
+    try {
+      const ocr = ocrScanByFilename_(messageId, piece.scanFilename, !hasExplicitSender);
+      if (ocr.text) {
+        if (ocr.returnAddress) returnAddress = ocr.returnAddress;
+        if (!hasExplicitSender && ocr.matchedSender) {
+          senderName = ocr.matchedSender;
+          hasExplicitSender = true;
+        }
+      }
+    } catch (err) {
+      Logger.log('Bulk opt-out OCR skipped for ' + piece.scanFilename + ': ' + err);
+    }
+  }
+
+  const named = hasExplicitSender && senderName &&
+    !/^Envelope Scan #/i.test(senderName) && senderName !== 'Advertiser Campaign';
+  if (!named) {
+    outcome.senderName = senderName;
+    outcome.status = 'unidentified';
+    return outcome;
+  }
+  outcome.senderName = senderName;
+
+  let lookup;
+  try {
+    lookup = lookupCompanyEmail_(senderName, returnAddress);
+  } catch (err) {
+    outcome.status = 'error';
+    outcome.message = 'Lookup failed: ' + err.message;
+    return outcome;
+  }
+
+  if (lookup.status === 'found') {
+    const subject = 'Request to Remove Name and Address from Direct Mail List';
+    const body = buildOptOutEmailBody_(senderName, profile.name, profile.address);
+    try {
+      GmailApp.createDraft(lookup.email, subject, body);
+    } catch (err) {
+      outcome.status = 'error';
+      outcome.message = 'Draft failed: ' + err.message;
+      return outcome;
+    }
+    outcome.status = 'draft';
+    outcome.email = lookup.email;
+    return outcome;
+  }
+  if (lookup.status === 'page_only') {
+    outcome.status = 'page_only';
+    outcome.pageUrl = lookup.pageUrl || '';
+    return outcome;
+  }
+  if (lookup.status === 'not_found') {
+    outcome.status = 'not_found';
+    return outcome;
+  }
+  // 'no_key' cannot happen — the handler checks the key first — and
+  // anything else is a failure, not a result.
+  outcome.status = 'error';
+  outcome.message = lookup.message || 'Lookup failed.';
+  return outcome;
+}
+
+/**
+ * Runs "Opt out from all" over one digest: re-parses the digest from
+ * the message id to get the pieces fresh, then works through the
+ * visible real scans in digest order, skipping pieces already handled
+ * in this bulk run (recorded outcomes are listed again, never
+ * re-drafted) and stopping before the time budget runs out — the
+ * pieces left over are listed as not yet processed for a Continue tap.
+ * Ads and house promos are already excluded from the visible pieces;
+ * junk/marketing pieces are included — they are what opt-outs are for.
+ *
+ * @param {string} messageId
+ * @param {{name: string, address: string}} profile Saved user profile.
+ * @param {number=} timeBudgetMs Override for the per-run time budget
+ *     (tests pass 0 to force everything pending).
+ * @return {{results: Array, draftsCreated: number, pending: number,
+ *     total: number}}
+ */
+function runBulkOptOut_(messageId, profile, timeBudgetMs) {
+  const budget = (typeof timeBudgetMs === 'number') ? timeBudgetMs : BULK_OPT_OUT_TIME_BUDGET_MS;
+  const startedAt = Date.now();
+
+  const message = GmailApp.getMessageById(messageId);
+  const digestData = parseDigestMessage_(message);
+  const visibleMailpieces = digestData.mailpieces.filter(function (piece) {
+    if (piece.senderName === 'Advertiser Campaign') return false;
+    if (!piece.isRealScan && isUspsHouseSender_(piece.senderName)) return false;
+    return true;
+  });
+  const pieces = visibleMailpieces.filter(function (piece) {
+    return piece.isRealScan && piece.scanFilename;
+  });
+
+  const processed = getBulkProcessed_(messageId);
+  const results = [];
+  let draftsCreated = 0;
+  let pending = 0;
+
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i];
+    const key = String(piece.scanFilename).toLowerCase();
+
+    // Already handled in this bulk run (or an earlier one): list the
+    // recorded outcome, never draft twice.
+    if (processed[key]) {
+      const prev = processed[key];
+      results.push({
+        scanFilename: piece.scanFilename,
+        senderName: prev.senderName || piece.senderName || '',
+        status: prev.status || 'already',
+        email: prev.email || '',
+        pageUrl: prev.pageUrl || '',
+        message: prev.message || ''
+      });
+      if (prev.status === 'draft') draftsCreated++;
+      continue;
+    }
+
+    // Time budget: stop starting new pieces once the budget is used
+    // up (>=, so a zero budget starts nothing even when the check
+    // lands in the same millisecond the run started) so the card
+    // action answers inside its ~30s limit. The rest wait for
+    // Continue — they are not recorded as processed.
+    if (Date.now() - startedAt >= budget) {
+      results.push({
+        scanFilename: piece.scanFilename,
+        senderName: piece.senderName || '',
+        status: 'pending',
+        email: '',
+        pageUrl: '',
+        message: ''
+      });
+      pending++;
+      continue;
+    }
+
+    const outcome = processBulkPiece_(messageId, piece, profile);
+    processed[key] = {
+      status: outcome.status,
+      senderName: outcome.senderName,
+      email: outcome.email || '',
+      pageUrl: outcome.pageUrl || '',
+      message: outcome.message || ''
+    };
+    setBulkProcessed_(messageId, processed);
+    results.push(outcome);
+    if (outcome.status === 'draft') draftsCreated++;
+  }
+
+  return { results: results, draftsCreated: draftsCreated, pending: pending, total: pieces.length };
+}
+
+/**
+ * Builds the bulk results card: one line per visible scan with its
+ * outcome, a header counting the drafts created, and the "nothing
+ * was sent" line. A Continue button appears while pieces remain
+ * unprocessed; Back to digest pops back to the digest card.
+ *
+ * @param {{results: Array, draftsCreated: number, pending: number,
+ *     total: number, error?: string}} result
+ * @param {string} messageId
  * @return {CardService.Card}
  */
-function buildMailSummaryCard_(result) {
+function buildBulkOptOutResultCard_(result, messageId) {
   const card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
-        .setTitle("Today's Mail")
-        .setSubtitle('Summary of this digest')
+        .setTitle('Opt out from all')
+        .setSubtitle(result.draftsCreated + ' draft' + (result.draftsCreated === 1 ? '' : 's') + ' created' +
+          (result.pending > 0 ? ' · ' + result.pending + ' not yet processed' : ''))
     );
 
   const section = CardService.newCardSection();
 
-  if (result.status === 'found') {
+  if (result.error) {
     section.addWidget(
-      CardService.newTextParagraph().setText(escapeHtml_(result.summary))
+      CardService.newTextParagraph().setText(result.error)
     );
-    if (result.cached) {
+  }
+
+  (result.results || []).forEach(function (r) {
+    const name = (r.senderName && !/^Envelope Scan #/i.test(r.senderName))
+      ? r.senderName : 'Unnamed scan';
+    let line = '<b>' + escapeHtml_(name) + '</b> — ';
+    if (r.status === 'draft') {
+      line += 'Draft created' + (r.email ? ' — ' + escapeHtml_(r.email) : '');
+    } else if (r.status === 'page_only') {
+      line += 'Web form only — no published email';
+    } else if (r.status === 'not_found') {
+      line += 'No email found';
+    } else if (r.status === 'unidentified') {
+      line += "Couldn't identify the sender — tap its Opt out button and type the name";
+    } else if (r.status === 'pending') {
+      line += 'Not yet processed — tap Continue';
+    } else if (r.status === 'already') {
+      line += 'Already processed';
+    } else {
+      line += 'Error: ' + escapeHtml_(r.message || 'lookup failed');
+    }
+    section.addWidget(CardService.newTextParagraph().setText(line));
+    if (r.status === 'page_only' && r.pageUrl) {
       section.addWidget(
-        CardService.newTextParagraph().setText('<i>From your saved summary.</i>')
+        CardService.newTextButton()
+          .setText('Open Opt-Out Page — ' + name)
+          .setOpenLink(CardService.newOpenLink().setUrl(r.pageUrl))
       );
     }
-  } else if (result.status === 'no_key') {
+  });
+
+  section.addWidget(
+    CardService.newTextParagraph().setText('Drafts are in your Gmail Drafts — nothing was sent.')
+  );
+
+  const buttons = CardService.newButtonSet();
+  if (result.pending > 0) {
+    buttons.addButton(
+      CardService.newTextButton()
+        .setText('Continue')
+        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName('handleBulkOptOutClick')
+            .setParameters({ messageId: String(messageId || '') })
+        )
+    );
+  }
+  buttons.addButton(
+    CardService.newTextButton()
+      .setText('Back to digest')
+      .setOnClickAction(CardService.newAction().setFunctionName('handleBulkBackToDigest'))
+  );
+  section.addWidget(buttons);
+
+  card.addSection(section);
+  return card.build();
+}
+
+/**
+ * Handler for the digest card's "Opt out from all" button: runs the
+ * bulk pipeline over the digest and pushes the results card on top of
+ * the digest card, so the digest is one tap back. Drafts only —
+ * nothing is ever sent. The saved name and address and the Gemini
+ * key are checked first: without them there is nothing to draft with
+ * or look up, so a short card says so instead of starting the run.
+ *
+ * @param {Object} e Apps Script event object.
+ * @return {CardService.ActionResponse}
+ */
+function handleBulkOptOutClick(e) {
+  const params = (e && e.parameters) || {};
+  const messageId = String(params.messageId || '');
+
+  const accessToken = getGmailAccessToken_(e);
+  if (accessToken) {
+    GmailApp.setCurrentMessageAccessToken(accessToken);
+  }
+
+  const profile = getUserProfile_();
+  if (!profile.name || !profile.address) {
+    const card = CardService.newCardBuilder()
+      .setHeader(
+        CardService.newCardHeader()
+          .setTitle('Opt out from all')
+          .setSubtitle('Mailing info needed first')
+      );
+    const section = CardService.newCardSection();
     section.addWidget(
       CardService.newTextParagraph().setText(
-        'Summarizing mail needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on summarizes your mail.'
+        'Opting out from all needs your name and mailing address first — the drafts are addressed with them. Save them once and the drafts are ready to review.'
+      )
+    );
+    section.addWidget(
+      CardService.newTextButton()
+        .setText('Set Name & Address')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleOpenMailingAddressCard'))
+    );
+    section.addWidget(
+      CardService.newTextButton()
+        .setText('Back to digest')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleBulkBackToDigest'))
+    );
+    card.addSection(section);
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(card.build()))
+      .build();
+  }
+
+  if (!getLookupApiKey_()) {
+    const card = CardService.newCardBuilder()
+      .setHeader(
+        CardService.newCardHeader()
+          .setTitle('Opt out from all')
+          .setSubtitle('Gemini API key needed')
+      );
+    const section = CardService.newCardSection();
+    section.addWidget(
+      CardService.newTextParagraph().setText(
+        'Opting out from all needs your own Gemini API key. Add it from the add-on\'s ⋮ menu — "Email Lookup" — it is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email.'
       )
     );
     section.addWidget(
@@ -2411,67 +2617,37 @@ function buildMailSummaryCard_(result) {
         .setText('Open Email Lookup')
         .setOnClickAction(CardService.newAction().setFunctionName('handleOpenLookupCard'))
     );
-  } else if (result.status === 'no_scans') {
     section.addWidget(
-      CardService.newTextParagraph().setText('No envelope scans to summarize in this digest.')
+      CardService.newTextButton()
+        .setText('Back to digest')
+        .setOnClickAction(CardService.newAction().setFunctionName('handleBulkBackToDigest'))
     );
-  } else {
-    section.addWidget(
-      CardService.newTextParagraph().setText(result.message || 'Could not summarize this digest.')
-    );
-  }
-
-  section.addWidget(
-    CardService.newTextButton()
-      .setText('Back to digest')
-      .setOnClickAction(CardService.newAction().setFunctionName('handleBackToDigest'))
-  );
-
-  card.addSection(section);
-  return card.build();
-}
-
-/**
- * Handler for the digest card's "Summarize today's mail" button:
- * runs the summary and pushes the summary card on top of the digest
- * card, so the digest is one tap back.
- *
- * @param {Object} e Apps Script event object.
- * @return {CardService.ActionResponse}
- */
-function handleSummarizeMailClick(e) {
-  const params = (e && e.parameters) || {};
-  const messageId = String(params.messageId || '');
-  const scanFilenames = String(params.scanFilenames || '')
-    .split(',')
-    .map(function (s) { return s.trim(); })
-    .filter(function (s) { return !!s; });
-
-  const accessToken = getGmailAccessToken_(e);
-  if (accessToken) {
-    GmailApp.setCurrentMessageAccessToken(accessToken);
+    card.addSection(section);
+    return CardService.newActionResponseBuilder()
+      .setNavigation(CardService.newNavigation().pushCard(card.build()))
+      .build();
   }
 
   let result;
   try {
-    result = summarizeMailScans_(messageId, scanFilenames);
+    result = runBulkOptOut_(messageId, profile);
   } catch (err) {
-    result = { status: 'error', summary: '', message: 'Summary failed: ' + err.message, cached: false };
+    result = { results: [], draftsCreated: 0, pending: 0, total: 0, error: 'Bulk opt-out failed: ' + err.message };
   }
 
   return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().pushCard(buildMailSummaryCard_(result)))
+    .setNavigation(CardService.newNavigation().pushCard(buildBulkOptOutResultCard_(result, messageId)))
     .build();
 }
 
 /**
- * Handler for the summary card's "Back to digest" button: pops the
- * summary card, revealing the digest card underneath.
+ * Handler for the bulk results card's "Back to digest" button: pops
+ * the results card, revealing the digest card underneath.
  *
  * @param {Object} e Apps Script event object.
  * @return {CardService.ActionResponse}
  */
-function handleBackToDigest(e) {
+function handleBulkBackToDigest(e) {
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().popCard())
     .build();
