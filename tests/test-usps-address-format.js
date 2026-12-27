@@ -32,7 +32,7 @@ check('common variant spellings standardize too',
 // --- Appendix C2: secondary unit designators ---
 
 check('long-form designators become their abbreviations',
-  h.standardizeSecondaryUnit_('Apartment 4') === 'APT 4'
+  h.standardizeSecondaryUnit_('Apartment B3') === 'APT B3'
   && h.standardizeSecondaryUnit_('Suite 200') === 'STE 200'
   && h.standardizeSecondaryUnit_('Unit 5') === 'UNIT 5'
   && h.standardizeSecondaryUnit_('Room 12') === 'RM 12'
@@ -49,7 +49,7 @@ check('designators that need no range stay on their own',
 check('a pound sign becomes APT when the designation is known',
   h.standardizeSecondaryUnit_('# 4') === 'APT 4');
 check('a bare number in the box is an apartment',
-  h.standardizeSecondaryUnit_('4') === 'APT 4'
+  h.standardizeSecondaryUnit_('B3') === 'APT B3'
   && h.standardizeSecondaryUnit_('200') === 'APT 200');
 check('an empty unit stays empty',
   h.standardizeSecondaryUnit_('') === ''

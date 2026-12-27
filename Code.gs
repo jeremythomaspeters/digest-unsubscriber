@@ -3192,7 +3192,7 @@ function buildAddressFormCard_(params) {
       CardService.newTextInput()
         .setFieldName('apartment')
         .setTitle('Secondary Unit Designator')
-        .setHint('e.g. APT 4, STE 200, UNIT 5, REAR, SIDE')
+        .setHint('e.g. APT B3, STE 200, UNIT 5, REAR, SIDE')
         .setValue(addressParts.apartment)
     )
     .addWidget(
@@ -3824,7 +3824,7 @@ function joinPersonName_(first, middle, last) {
 /**
  * Splits a stored mailing address into its parts for the profile
  * form: street, apartment, city, state, ZIP. The apartment is the
- * "APT 4" tail of the street part (or its own comma part, "123 Main
+ * "APT B3" tail of the street part (or its own comma part, "123 Main
  * St, APT 4, ..."), when there is one; the state and ZIP may be one
  * part ("IL 62701") or two ("IL", "62701"). Parts that are
  * missing come back as '' — the form leaves them blank rather than
@@ -3843,7 +3843,7 @@ function splitMailingAddress_(address) {
   let parts = raw.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
   if (!parts.length) return out;
   // Street part first, with the secondary unit tail split off it —
-  // the whole tail ("APT 4", "STE 200", "# 4"), designator and
+  // the whole tail ("APT B3", "STE 200", "# 4"), designator and
   // number together, since the box holds the designator now.
   const streetPart = parts[0];
   const aptMatch = streetPart.match(new RegExp('^(.*?)\\s+((?:' + USPS_SECONDARY_DESIGNATOR_PATTERN_ + '|#)\\.?\\s*[A-Za-z0-9-]*)\\s*$', 'i'));
@@ -3891,8 +3891,8 @@ function splitMailingAddress_(address) {
  * Joins the profile form's address parts back into the single stored
  * address: "123 Main St APT 4, Springfield, IL 62701". The
  * secondary unit keeps its designator, standardized (C2: "Apartment
- * 4" -> "APT 4", "Ste 200" -> "STE 200"); a bare number is an
- * apartment and becomes "APT 4".
+ * B3" -> "APT B3", "Ste 200" -> "STE 200"); a bare number is an
+ * apartment and becomes "APT B3".
  */
 function joinMailingAddress_(street, apartment, city, state, zip) {
   const cleanStreet = normalizeWhitespace_(street || '');
@@ -4196,7 +4196,7 @@ var USPS_SECONDARY_DESIGNATOR_PATTERN_ = Object.keys(USPS_SECONDARY_UNIT_DESIGNA
 
 /**
  * Reads a secondary unit value from the profile form's box: "APT
- * 4", "Apartment 4", "STE 200", "FRNT" (no range needed), or "#
+ * B3", "Apartment B3", "STE 200", "FRNT" (no range needed), or "#
  * 4" — the pound sign is replaced by APT, per 213: # should not be
  * used when the correct designation is known. Returns the designator
  * abbreviation and the number after it, or null when the value has
@@ -4223,9 +4223,9 @@ function parseSecondaryUnit_(value) {
 
 /**
  * Standardizes a secondary unit value the Publication 28 way:
- * "Apartment 4" -> "APT 4", "Ste 200" -> "STE 200", "FRNT" ->
- * "FRNT". A bare number with no designator ("4") is an apartment
- * and becomes "APT 4" — the box is the secondary unit, so a number
+ * "Apartment B3" -> "APT B3", "Ste 200" -> "STE 200", "FRNT" ->
+ * "FRNT". A bare number with no designator ("B3") is an apartment
+ * and becomes "APT B3" — the box is the secondary unit, so a number
  * on its own is one. Anything else comes back as typed.
  *
  * @param {string} value
