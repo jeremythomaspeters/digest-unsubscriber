@@ -15,8 +15,8 @@
 const h = require('./harness');
 const { check, finish, stubs } = h;
 
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 
 // Drive OCR's exact text for the Aug 20 Navy Federal scan
@@ -27,9 +27,9 @@ const NAVY_FEDERAL_OCR = [
   'Credit Union Merrifield, VA 22119-3000',
   'ELECTRONIC SERVICE REQUESTED',
   'E-2025 (5-24)',
-  'JEREMY PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002',
-  '017 CBEBAP1 19002',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
+  '017 CBEBAP1 62701',
   'PRE-SORTED',
   'FIRST CLASS MAIL U.S. POSTAGE PAID NAVY FEDERAL CREDIT UNION',
 ].join('\n');
@@ -46,11 +46,11 @@ const PENNDOT_OCR = [
   'PRESORTED FIRST CLASS MAIL.',
   'US POSTAGE PAID',
   'PENNDOT',
-  'JEREMY THOMAS PETERS 352 VALLEY BROOK RD APT C4',
-  'AMBLER',
-  'PA 19002',
+  'ALEX TAYLOR MORGAN 123 MAIN ST APT 4',
+  'SPRINGFIELD',
+  'IL 62701',
   'SIGNATURE',
-  '022 GTEUAP1 19002',
+  '022 GTEUAP1 62701',
 ].join('\n');
 
 check('short name grows back from the indicia line',

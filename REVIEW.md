@@ -1,6 +1,6 @@
 # Review — Digest Unsubscriber (AI Studio output, Dec 14, 2026)
 
-> **Dec 15 update:** Jeremy pasted a regenerated version of the code (same
+> **Dec 15 update:** the user pasted a regenerated version of the code (same
 > logic, but `buildHomepageCard_` / `buildNonDigestCard_` in place of the
 > earlier `buildWrongMessageCard_`). The same three fixes below were applied
 > to that version, and `Code.gs` in this folder is now that version, fixed.

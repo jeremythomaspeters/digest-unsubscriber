@@ -12,11 +12,14 @@ emails. By installing or using the add-on, you agree to these terms.
 
 The add-on reads USPS Informed Delivery digest emails you open in Gmail,
 identifies the senders of the mail shown in them, and helps you create
-opt-out requests — a draft email, a link to a sender's opt-out page, or a
-company email you enter to draft to. It also links to the national opt-out registries
+opt-out requests — a draft email to a contact email the add-on found, or a
+link to a sender's opt-out page. It also links to the national opt-out registries
 (OptOutPrescreen.com, DMAchoice.org, CatalogChoice.org, and DirectMail.com). It does not
 unsubscribe you from USPS Informed Delivery itself, and it never sends
-email without you reviewing and sending it yourself.
+email without you reviewing and sending it yourself. Opening a digest also
+sends text read from envelopes to Gemini to identify the sender, once your
+key, name, and address are all saved — your saved name and address are
+removed from that text first, but it may include other names on the mail.
 
 ## 2. Your responsibilities
 
@@ -29,8 +32,9 @@ email without you reviewing and sending it yourself.
 
 Opting out takes time. Registry requests take weeks to take effect, and
 catalog opt-outs can take up to 90 days, because mail is often printed
-weeks in advance. Mail addressed to "or Current Resident" generally cannot
-be opted out of at all. Mail from a company you already do business with
+weeks in advance. Mail addressed to "or Current Resident" can be opted
+out of through the national opt-out registries or by asking the sender
+directly. Mail from a company you already do business with
 must be stopped with that company directly. The add-on cannot guarantee
 that any particular sender will stop mailing you, or how quickly.
 
@@ -68,7 +72,8 @@ email-lookup results, stored in your own account); create new files or
 change existing files you open with the app (the optional scan OCR uploads
 an envelope image to your own Google Drive as a temporary document, reads
 it as text, and deletes it); and connect to an external service (the
-optional email lookup calls Google's Gemini API only when you tap it). The
+optional email lookup and sender identification call Google's Gemini API,
+only once your Gemini API key, name, and mailing address are all saved). The
 Privacy Policy describes each of these in detail.
 
 ## 9. Contact

@@ -11,7 +11,7 @@ const { check, finish, stubs } = h;
 // --- Appendix C1: street suffixes ---
 
 check('Road becomes RD, Street ST, Avenue AVE, Boulevard BLVD',
-  h.standardizeStreetLine_('123 Valley Brook Road') === '123 VALLEY BROOK RD'
+  h.standardizeStreetLine_('123 Cedar Creek Road') === '123 CEDAR CREEK RD'
   && h.standardizeStreetLine_('123 Main Street') === '123 MAIN ST'
   && h.standardizeStreetLine_('123 Main Avenue') === '123 MAIN AVE'
   && h.standardizeStreetLine_('123 Main Boulevard') === '123 MAIN BLVD'
@@ -19,9 +19,9 @@ check('Road becomes RD, Street ST, Avenue AVE, Boulevard BLVD',
   && h.standardizeStreetLine_('123 Main Lane') === '123 MAIN LN'
   && h.standardizeStreetLine_('123 Main Court') === '123 MAIN CT'
   && h.standardizeStreetLine_('123 Main Street') === '123 MAIN ST');
-check('only the last word is a suffix — Valley stays VALLEY',
-  h.standardizeStreetLine_('352 Valley Brook Rd') === '352 VALLEY BROOK RD'
-  && h.standardizeStreetLine_('123 Valley Brook') === '123 VALLEY BRK');
+check('only the last word is a suffix — Cedar stays CEDAR',
+  h.standardizeStreetLine_('123 Cedar Creek Rd') === '123 CEDAR CREEK RD'
+  && h.standardizeStreetLine_('123 Cedar Creek') === '123 CEDAR CRK');
 check('a street with no suffix and a P.O. Box stay readable',
   h.standardizeStreetLine_('123 Main') === '123 MAIN'
   && h.standardizeStreetLine_('P.O. Box 600') === 'PO BOX 600');
@@ -58,8 +58,8 @@ check('an empty unit stays empty',
 // --- 213 / 213.3: where the unit goes ---
 
 check('the unit goes at the end of the delivery line when it fits',
-  h.formatMailingAddress_('Jeremy Thomas Peters', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343')
-  === 'JEREMY THOMAS PETERS\n352 VALLEY BROOK RD APT C4\nAMBLER PA 19002-4343');
+  h.formatMailingAddress_('Alex Taylor Morgan', '123 Main St APT 4, Springfield, IL 62701')
+  === 'ALEX TAYLOR MORGAN\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701');
 check('the unit goes on the line above when the delivery line runs long',
   h.formatMailingAddress_('Alex Morgan', '1234 Martin Luther King Junior Boulevard APT 1234, Springfield, IL 62701')
   === 'ALEX MORGAN\nAPT 1234\n1234 MARTIN LUTHER KING JUNIOR BLVD\nSPRINGFIELD IL 62701');
@@ -79,8 +79,8 @@ check('a suite address standardizes end to end',
 // --- Split and join keep the designator with the number ---
 
 check('split keeps the designator with the number',
-  JSON.stringify(h.splitMailingAddress_('352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'))
-  === JSON.stringify({ street: '352 Valley Brook Rd', apartment: 'APT C4', city: 'Ambler', state: 'PA', zip: '19002-4343' })
+  JSON.stringify(h.splitMailingAddress_('123 Main St APT 4, Springfield, IL 62701'))
+  === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' })
   && JSON.stringify(h.splitMailingAddress_('500 Business Pkwy STE 200, Springfield, IL 62701'))
   === JSON.stringify({ street: '500 Business Pkwy', apartment: 'STE 200', city: 'Springfield', state: 'IL', zip: '62701' })
   && JSON.stringify(h.splitMailingAddress_('123 Main St # 4, Springfield, IL 62701'))
@@ -89,8 +89,8 @@ check('a street named Apartment is a street, not a unit',
   JSON.stringify(h.splitMailingAddress_('123 Apartment Rd, Springfield, IL 62701'))
   === JSON.stringify({ street: '123 Apartment Rd', apartment: '', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('join standardizes the designator it stores',
-  h.joinMailingAddress_('352 Valley Brook Rd', 'Apartment C4', 'Ambler', 'PA', '19002-4343')
-  === '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'
+  h.joinMailingAddress_('123 Main St', 'Apartment 4', 'Springfield', 'IL', '62701')
+  === '123 Main St APT 4, Springfield, IL 62701'
   && h.joinMailingAddress_('500 Business Pkwy', 'STE 200', 'Springfield', 'IL', '62701')
   === '500 Business Pkwy STE 200, Springfield, IL 62701'
   && h.joinMailingAddress_('123 Main St', '# 4', 'Springfield', 'IL', '62701')

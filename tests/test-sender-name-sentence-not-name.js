@@ -23,8 +23,8 @@
 const h = require('./harness');
 const { check, finish, stubs } = h;
 
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 
 // Drive OCR's exact text for the Dec 26 CVS scan (2125815968-036.jpg).
@@ -42,8 +42,8 @@ const CVS_OCR = [
   'This is not a bill. It is a marketing message from CVS Pharmacy".',
   'Postmaster, please deliver from 12/28/2026 through 12/31/2026.',
   'D: P105 T4221',
-  'Jeremy Peters',
-  '352 Valley Brook Rd Apt C4 # Lo Ambler PA 19002-4343',
+  'Alex Morgan',
+  '123 Main St Apt 4 Springfield IL 62701',
   '00404868011',
   'W9431702',
   'MIX',
@@ -60,8 +60,8 @@ const AMAZON_OCR = [
   'US POSTAGE IMI FIRST-CLASS FROM 91335 12/21/2026 Stamps.com',
   'YOUR AMAZON.COM',
   'ORDER ENCLOSED',
-  'JEREMY PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002-4343',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
   '06350014950153',
 ].join('\n');
 
@@ -73,9 +73,9 @@ const NAVY_FEDERAL_OCR = [
   'Credit Union Merrifield, VA 22119-3000',
   'ELECTRONIC SERVICE REQUESTED',
   'E-2025 (5-24)',
-  'JEREMY PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002',
-  '017 CBEBAP1 19002',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
+  '017 CBEBAP1 62701',
   'PRE-SORTED',
   'FIRST CLASS MAIL U.S. POSTAGE PAID NAVY FEDERAL CREDIT UNION',
 ].join('\n');
@@ -92,11 +92,11 @@ const PENNDOT_OCR = [
   'PRESORTED FIRST CLASS MAIL.',
   'US POSTAGE PAID',
   'PENNDOT',
-  'JEREMY THOMAS PETERS 352 VALLEY BROOK RD APT C4',
-  'AMBLER',
-  'PA 19002',
+  'ALEX TAYLOR MORGAN 123 MAIN ST APT 4',
+  'SPRINGFIELD',
+  'IL 62701',
   'SIGNATURE',
-  '022 GTEUAP1 19002',
+  '022 GTEUAP1 62701',
 ].join('\n');
 
 check('a headline sentence never grows the name',

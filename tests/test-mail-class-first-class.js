@@ -1,5 +1,5 @@
 // Every real scan shows its mail class, read from the indicia — not
-// just marketing/nonprofit pieces. Jeremy's screenshots (Dec 27, 2026)
+// just marketing/nonprofit pieces. the user's screenshots (Dec 27, 2026)
 // show only the GIANT piece (Nov 20 digest) carrying a label; the
 // Monitor Data piece (Nov 21), the Capital One piece (Dec 18), and both
 // Amazon pieces (Dec 26) show none. The label line only rendered when
@@ -22,8 +22,8 @@
 const h = require('./harness');
 const { check, finish, allText, stubs } = h;
 
-stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 
 stubs.identifyReply = (prompt) => {
@@ -53,10 +53,10 @@ const MONITOR_DATA_OCR = [
   'Glenside, PA 19038-0517',
   'Forwarding Service Requested',
   'IMPORTANT: STATEMENT ENCLOSED',
-  '1900234343 C017',
-  'Jeremy Peters',
-  '352 Valley Brook Road Apt. C04',
-  'Ambler, PA 19002',
+  '627010001 C017',
+  'Alex Morgan',
+  '123 Main Street Apt. 4',
+  'Springfield, IL 62701',
   'PRESORTED FIRST-CLASS MAIL US POSTAGE PAID FT. WASHINGTON, PA PERMIT NO. 906',
 ].join('\n');
 
@@ -93,7 +93,7 @@ const CAPITAL_ONE_OCR = [
   'PRESORTED STANDARD',
   'U.S. POSTAGE PAID CAPITAL ONE',
   'CO RATS!',
-  'Apt. C4',
+  'Apt. 4',
   'Jane J. Chiffens, Jr.',
   '0079137 007 007 14713',
   'Apply by 01/07/27 for this pre-qualified offer',
@@ -102,10 +102,10 @@ const CAPITAL_ONE_OCR = [
   'CONGRATS!',
   'CONGRATS!',
   'C',
-  'Ambler, PA 19002-4343',
+  'Springfield, IL 62701',
   'GRATS ADOL CONGRATS!',
   'CONGRATS!',
-  '352 Valley Brook Rd.',
+  '123 Main St.',
   'TS!',
   'CONGRATS!',
   'CONGRA',
@@ -138,8 +138,8 @@ const AMAZON_OCR = [
   'US POSTAGE IMI FIRST-CLASS FROM 91335 12/21/2026 Stamps.com',
   'YOUR AMAZON.COM',
   'ORDER ENCLOSED',
-  'JEREMY PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002-4343',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
   '06350014950153',
 ].join('\n');
 
@@ -158,8 +158,8 @@ const CVS_OCR = [
   'This is not a bill. It is a marketing message from CVS Pharmacy".',
   'Postmaster, please deliver from 12/28/2026 through 12/31/2026.',
   'D: P105 T4221',
-  'Jeremy Peters',
-  '352 Valley Brook Rd Apt C4 # Lo Ambler PA 19002-4343',
+  'Alex Morgan',
+  '123 Main St Apt 4 Springfield IL 62701',
   '00404868011',
   'W9431702',
   'MIX',
@@ -179,11 +179,11 @@ const PENNDOT_OCR = [
   'PRESORTED FIRST CLASS MAIL.',
   'US POSTAGE PAID',
   'PENNDOT',
-  'JEREMY THOMAS PETERS 352 VALLEY BROOK RD APT C4',
-  'AMBLER',
-  'PA 19002',
+  'ALEX TAYLOR MORGAN 123 MAIN ST APT 4',
+  'SPRINGFIELD',
+  'IL 62701',
   'SIGNATURE',
-  '022 GTEUAP1 19002',
+  '022 GTEUAP1 62701',
 ].join('\n');
 
 // Drive OCR's exact text for the Aug 20 Navy Federal scan
@@ -194,9 +194,9 @@ const NAVY_FEDERAL_OCR = [
   'Credit Union Merrifield, VA 22119-3000',
   'ELECTRONIC SERVICE REQUESTED',
   'E-2025 (5-24)',
-  'JEREMY PETERS',
-  '352 VALLEY BROOK RD APT C4 AMBLER PA 19002',
-  '017 CBEBAP1 19002',
+  'ALEX MORGAN',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
+  '017 CBEBAP1 62701',
   'PRE-SORTED',
   'FIRST CLASS MAIL U.S. POSTAGE PAID NAVY FEDERAL CREDIT UNION',
 ].join('\n');

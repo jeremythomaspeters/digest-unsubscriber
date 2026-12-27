@@ -1,6 +1,6 @@
 # OCR upgrade for Digest Unsubscriber — return address from envelope scans
 
-Folded into the resubmission Dec 16, 2026, at Jeremy's decision — the
+Folded into the resubmission Dec 16, 2026, at the user's decision — the
 code below is now in Code.gs (and pushed to GitHub), the `drive.file`
 scope is in appsscript.json, and the Privacy Policy carries the OCR line.
 The resubmission scope list is now 5 scopes, not 4 (see
@@ -23,7 +23,7 @@ no USPS systems, no outside server.
   envelope in the scan, instead of guessing from nearby text.
 - Do **not** OCR every scan when the digest opens. Drive conversion takes
   several seconds per image, and a Gmail add-on action can time out. OCR
-  one scan, only when Jeremy taps Opt out on that scan.
+  one scan, only when the user taps Opt out on that scan.
 - Cache the result (see below), so reopening the same digest is instant.
   Dec 25, 2026: the sender name now comes from Gemini reading the OCR
   text (`identifySenderViaGemini_`), not from a hardcoded alias list —
@@ -43,7 +43,7 @@ no USPS systems, no outside server.
    immediately.
 4. Run the existing return-address regex over the OCR text (same pattern
    `extractReturnAddress_` already uses), and show the text + the address
-   found, so Jeremy can check it before trusting it. OCR misreads digits
+   found, so the user can check it before trusting it. OCR misreads digits
    on crumpled / dark / angled envelopes — never silently use the address.
 
 No `DocumentApp` call is used on purpose: opening the temp Doc that way
@@ -65,7 +65,7 @@ new scope is needed.
   use with this app"). Google classifies `drive.file` as **non-sensitive**,
   per-file only — it does not give the add-on access to the rest of Drive.
   Do **not** use the full `drive` scope: that one is Restricted.
-- **Folded into the resubmission Dec 16, 2026, at Jeremy's decision.**
+- **Folded into the resubmission Dec 16, 2026, at the user's decision.**
   The resubmission scope list is now 5 scopes (the 4 Gmail scopes plus
   `drive.file`). Review started Dec 16 for app 10422114137 ("Informed
   Unsubscriber") and ended the same day in rejection — the Gmail scopes
@@ -166,7 +166,7 @@ function ocrScanByFilename_(messageId, scanFilename) {
 ### Wiring — folded into Opt out (Dec 24, 2026)
 
 There used to be a second button, "Read return address from scan", with
-its own handler showing the raw OCR text on a card. Jeremy asked for one
+its own handler showing the raw OCR text on a card. The user asked for one
 choice instead, so the OCR now runs inside `handleOptOutClick`: for a
 real scan with no `returnAddress` yet, tapping Opt out first calls
 `ocrScanByFilename_` (cached for 6 hours) and opens the opt-out card
