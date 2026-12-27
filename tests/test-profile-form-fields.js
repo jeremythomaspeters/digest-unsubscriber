@@ -34,22 +34,22 @@ check('name parts join back, with and without a middle name',
 
 check('address splits into street, apartment, city, state, ZIP',
   JSON.stringify(h.splitMailingAddress_('352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'))
-  === JSON.stringify({ street: '352 Valley Brook Rd', apartment: 'C4', city: 'Ambler', state: 'PA', zip: '19002-4343' }));
+  === JSON.stringify({ street: '352 Valley Brook Rd', apartment: 'APT C4', city: 'Ambler', state: 'PA', zip: '19002-4343' }));
 check('generic address splits the same way',
   JSON.stringify(h.splitMailingAddress_('123 Main St APT 4, Springfield, IL 62701'))
-  === JSON.stringify({ street: '123 Main St', apartment: '4', city: 'Springfield', state: 'IL', zip: '62701' }));
+  === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('address without an apartment leaves it blank',
   JSON.stringify(h.splitMailingAddress_('123 Main St, Springfield, IL 62701'))
   === JSON.stringify({ street: '123 Main St', apartment: '', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('apartment as its own comma part is found',
   JSON.stringify(h.splitMailingAddress_('123 Main St, APT 4, Springfield, IL 62701'))
-  === JSON.stringify({ street: '123 Main St', apartment: '4', city: 'Springfield', state: 'IL', zip: '62701' }));
+  === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('state and ZIP as separate parts are found',
   JSON.stringify(h.splitMailingAddress_('123 Main St APT 4, Springfield, IL, 62701'))
-  === JSON.stringify({ street: '123 Main St', apartment: '4', city: 'Springfield', state: 'IL', zip: '62701' }));
+  === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('newline-separated address splits the same way',
   JSON.stringify(h.splitMailingAddress_('123 Main St APT 4\nSpringfield\nIL\n62701'))
-  === JSON.stringify({ street: '123 Main St', apartment: '4', city: 'Springfield', state: 'IL', zip: '62701' }));
+  === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('address parts join back to the stored form',
   h.joinMailingAddress_('352 Valley Brook Rd', 'C4', 'Ambler', 'PA', '19002-4343')
   === '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343'
@@ -93,9 +93,13 @@ stubs.userProps.setProperty('DU_USER_NAME', 'Jeremy Peters');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '352 Valley Brook Rd APT C4, Ambler, PA 19002-4343');
 const card = h.buildAddressFormCard_({});
 const inputs = {};
+const inputTitles = {};
 for (const section of card.sections) {
   for (const widget of section.widgets) {
-    if (widget.kind === 'textInput') inputs[widget.fieldName] = widget.value;
+    if (widget.kind === 'textInput') {
+      inputs[widget.fieldName] = widget.value;
+      inputTitles[widget.fieldName] = widget.title;
+    }
   }
 }
 check('form has one box per part, pre-filled from what is saved',
@@ -103,10 +107,12 @@ check('form has one box per part, pre-filled from what is saved',
   && inputs.middleName === ''
   && inputs.lastName === 'Peters'
   && inputs.streetAddress === '352 Valley Brook Rd'
-  && inputs.apartment === 'C4'
+  && inputs.apartment === 'APT C4'
   && inputs.city === 'Ambler'
   && inputs.state === 'PA'
   && inputs.zipCode === '19002-4343');
+check('the apartment box is named for secondary unit designators',
+  inputTitles.apartment === 'Secondary Unit Designator');
 check('form has no single full-name or free-text address box',
   !('userName' in inputs) && !('userAddress' in inputs));
 
