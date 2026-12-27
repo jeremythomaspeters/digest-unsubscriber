@@ -762,7 +762,11 @@ function extractCidToFilenameMap_(rawContent) {
  * Nonprofit mail — nonprofit postage is a Marketing Mail rate. The labels
  * are the mail class, not a junk flag: PRST STD / PRESORTED STANDARD is
  * "USPS Marketing Mail" (DMM 243.3.1.1, formerly Standard Mail), and a
- * nonprofit indicia is "Nonprofit" (DMM 604.5.3.5a). The match needs the
+ * nonprofit indicia is "Nonprofit" (DMM 604.5.3.5a). The PRST STD
+ * alternative also matches the current DMM marking "PRSRT STD" (DMM
+ * 202.3.5) and tolerates Drive OCR reading the D as an O ("PRSRT STO",
+ * as on the Dec 26 CVS scan) — but STO only counts directly after
+ * PRSRT/PRST, so a stray "STO" elsewhere cannot flag a piece. The match needs the
  * ORG or the hyphenated form, so a bare word "nonprofit" in prose does
  * not flag a piece. "or Current Resident" is addressing, not a mail
  * class, so it is detected but adds no label — the note about it lives
@@ -774,7 +778,7 @@ function extractCidToFilenameMap_(rawContent) {
 function detectJunkIndicia_(text) {
   const source = String(text || '');
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
-  const isPrstStd = /\b(?:PRST\s*STD|PRESORTED\s+STANDARD|STD\s+PRST)\b/i.test(source);
+  const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST)\b/i.test(source);
   const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
   const isPresortedFirstClass = /\b(?:PRESORTED\s+FIRST[- ]?CLASS|PRST\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
 
@@ -985,7 +989,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // FEDERAL" for Navy Federal Credit Union) is re-identified the
     // same way, so the full name lands without waiting either.
     var extendedName = cached.matchedSender ? extendSenderNameFromOcrText_(cached.matchedSender, cached.text) : '';
-    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || nameHasSentenceWord_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
       var oldName = cached.matchedSender;
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
@@ -1621,6 +1625,20 @@ function isPostageWord_(word) {
   return ['PAID', 'POSTAGE', 'MAIL', 'FIRST', 'CLASS', 'PRESORTED', 'PRSRT', 'STD', 'PERMIT', 'NO', 'US', 'ECRWSS', 'NONPROFIT', 'ORG', 'BULK', 'RATE'].indexOf(clean) !== -1;
 }
 
+// Words that start a sentence, not a company name: the line "Your
+// local CVS Pharmacy is here for you" follows the name with "is" —
+// a headline sentence, not a longer name. When the first word after
+// the name on a line is one of these, that line grows nothing; the
+// search moves on to the next line, where the full name may be
+// printed ("NAVY FEDERAL CREDIT UNION" in the postage indicia).
+// "OF" is deliberately not in the list — "Bureau of Driver
+// Licensing" and "Association of Ambler" grow through it — and
+// neither is "NEW" ("New Balance").
+function isSentenceWord_(word) {
+  var clean = String(word || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  return ['IS', 'ARE', 'WAS', 'WERE', 'BE', 'BEEN', 'HAS', 'HAVE', 'HERE', 'THERE', 'YOU', 'YOUR', 'YOURS', 'WE', 'US', 'OUR', 'OURS', 'THEY', 'THEM', 'THEIR', 'HE', 'SHE', 'IT', 'ITS', 'THIS', 'THAT', 'THESE', 'THOSE', 'WITH', 'WITHOUT', 'FROM', 'FOR', 'AND', 'OR', 'BUT', 'NOT', 'TO', 'IN', 'ON', 'AT', 'BY'].indexOf(clean) !== -1;
+}
+
 // A name Gemini or the envelope print shortened: the full name is
 // often printed elsewhere on the envelope — the Navy Federal scan's
 // logo reads "NAVY FEDERAL", but the postage indicia reads "NAVY
@@ -1629,7 +1647,12 @@ function isPostageWord_(word) {
 // name-like words, those words join the name. Only plain alphabetic
 // words count (no numbers, ZIPs, or postage print), at most three
 // of them, and the result stays within the headline limit, so a
-// name never grows into a sentence. A name already at its full
+// name never grows into a sentence. A line whose first word after
+// the name is a sentence word ("is here for you" after "CVS
+// Pharmacy") grows nothing — it is a headline, not a longer name.
+// A word already in the name never joins it again: the Amazon
+// envelope prints "Amazon.com" twice on one line, and without this
+// the name reads "Amazon.com Amazon.com". A name already at its full
 // length, or with nothing after it on its line, comes back
 // unchanged.
 function extendSenderNameFromOcrText_(name, ocrText) {
@@ -1645,10 +1668,17 @@ function extendSenderNameFromOcrText_(name, ocrText) {
     if (!after) continue;
     var words = after.split(/\s+/).filter(Boolean);
     var extra = [];
+    // The name's own words, lowercased and punctuation-free, so a
+    // word already in the name is never appended again.
+    var nameWords = clean.toLowerCase().split(/\s+/).map(function (w) { return w.replace(/[^a-z0-9]/g, ''); });
     for (var j = 0; j < words.length && extra.length < 3; j++) {
       var w = words[j];
       if (!/^[A-Za-z][A-Za-z'.-]*$/.test(w)) break;
+      // A sentence word first means this line is a headline, not a
+      // longer name: it grows nothing, and the search moves on.
+      if (j === 0 && isSentenceWord_(w)) break;
       if (isPostageWord_(w)) break;
+      if (nameWords.indexOf(String(w).toLowerCase().replace(/[^a-z0-9]/g, '')) !== -1) break;
       extra.push(w);
     }
     if (!extra.length) continue;
@@ -1672,6 +1702,17 @@ function lineIsOwnName_(line, ownName) {
     if (words[i] === ownWords[j]) j++;
   }
   return j === ownWords.length;
+}
+
+// A cached name a headline grew ("Cvs Pharmacy Is Here for You"):
+ // any word of it is a sentence word, so it is re-identified on
+ // reopen the way a short, overlong, or recipient name is.
+function nameHasSentenceWord_(name) {
+  var words = String(name || '').split(/\s+/).filter(Boolean);
+  for (var i = 0; i < words.length; i++) {
+    if (isSentenceWord_(words[i])) return true;
+  }
+  return false;
 }
 
 // A name that contains the user's own name — the recipient's name
@@ -2504,14 +2545,21 @@ function runBulkOptOut_(messageId, profile, timeBudgetMs, onlyFilenames) {
     }
 
     const outcome = processBulkPiece_(messageId, piece, profile);
-    processed[key] = {
-      status: outcome.status,
-      senderName: outcome.senderName,
-      email: outcome.email || '',
-      pageUrl: outcome.pageUrl || '',
-      message: outcome.message || ''
-    };
-    setBulkProcessed_(messageId, processed);
+    // An error outcome is never recorded as processed: a rate limit
+    // or other transient failure stays retryable — a resume or a
+    // repeat tap re-processes the piece instead of listing the old
+    // error and skipping it. Drafts, web-form-only, not-found, and
+    // unidentified outcomes are terminal and stay recorded.
+    if (outcome.status !== 'error') {
+      processed[key] = {
+        status: outcome.status,
+        senderName: outcome.senderName,
+        email: outcome.email || '',
+        pageUrl: outcome.pageUrl || '',
+        message: outcome.message || ''
+      };
+      setBulkProcessed_(messageId, processed);
+    }
     results.push(outcome);
     if (outcome.status === 'draft') draftsCreated++;
   }
@@ -3133,11 +3181,20 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   }
 
   // 'error'
+  // A 429 is a rate limit, not a permissions problem: say so, and
+  // say to wait a minute and try again. The re-authorization line
+  // is only for auth-type failures (401/403); any other error gets
+  // no extra line at all. A failed lookup is never cached (see
+  // lookupCompanyEmail_), so tapping Opt out again retries it.
+  const errorMessage = result.message || 'unknown error';
+  let errorText = 'Email lookup failed: ' + escapeHtml_(errorMessage);
+  if (errorMessage.indexOf('HTTP 429') !== -1) {
+    errorText += ' The Gemini rate limit was hit — wait a minute and try again.';
+  } else if (errorMessage.indexOf('HTTP 401') !== -1 || errorMessage.indexOf('HTTP 403') !== -1) {
+    errorText += ' If this mentions permissions, the project may need re-authorizing with the new scope.';
+  }
   cardBuilder.addSection(CardService.newCardSection().addWidget(
-    CardService.newTextParagraph().setText(
-      'Email lookup failed: ' + escapeHtml_(result.message || 'unknown error') +
-      ' If this mentions permissions, the project may need re-authorizing with the new scope.'
-    )
+    CardService.newTextParagraph().setText(errorText)
   ));
   return result;
 }
@@ -3176,18 +3233,6 @@ function buildSenderOptOutCard_(params) {
         .setSubtitle('Direct mail / web opt-out')
     );
 
-  // The sender name came from the envelope scan, not the digest: say so,
-  // so the user checks it before trusting it.
-  if (params.senderFromOcr === 'true') {
-    card.addSection(
-      CardService.newCardSection().addWidget(
-        CardService.newTextParagraph().setText(
-          '<i>Sender name read from the envelope scan — check it is right before using it.</i>'
-        )
-      )
-    );
-  }
-
   // The scan OCR failed when Opt out was tapped: say so on the card,
   // with the setup advice, instead of silently opening without an address.
   addOcrErrorNote_(card, params);
@@ -3201,11 +3246,6 @@ function buildSenderOptOutCard_(params) {
         .setTopLabel('Return / Mailing Address')
         .setText(escapeHtml_(displayReturnAddress))
         .setWrapText(true)
-    );
-    mailSection.addWidget(
-      CardService.newTextParagraph().setText(
-        '<i>The address above is only used to identify the company while searching the web for an opt-out page.</i>'
-      )
     );
   } else {
     mailSection.addWidget(

@@ -241,6 +241,41 @@ check('resume lists the seeded piece from its recorded outcome',
   allText(resumedCard).indexOf('First National Bank') !== -1 &&
   (allText(resumedCard).match(/Draft created/g) || []).length === 2);
 
+// --- A lookup error is not recorded as processed: a resume retries it ---
+let acmeFails = true;
+const baseGeminiReply = stubs.geminiReply;
+stubs.geminiReply = (prompt) => {
+  if (prompt.indexOf('Acme Health Group') !== -1 && acmeFails) {
+    throw new Error('Gemini API returned HTTP 429');
+  }
+  return baseGeminiReply(prompt);
+};
+stubs.ocrText = 'ACME HEALTH GROUP\n100 Main Plaza\nRivertown, OH 43001\nPresorted First-Class Mail';
+stubs.createdDrafts.length = 0;
+// The earlier sections already cached Acme's found lookup — clear it,
+// or the 429 below never fires and both pieces draft.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme health group');
+const errorCard = h.handleBulkOptOutClick({ parameters: { messageId: 'bulk-msg-10' } }).navigation.pushed;
+check('a 429 fails that piece but the other piece still drafts',
+  stubs.createdDrafts.length === 1 &&
+  stubs.createdDrafts[0].recipient === 'privacy@firstnational.example');
+const errorText = allText(errorCard);
+check('the errored piece is listed as an error, not as no-email-found',
+  errorText.indexOf('Acme Health Group') !== -1 && errorText.indexOf('Error:') !== -1);
+const recorded10 = JSON.parse(stubs.userCache.get('DU_BULK_bulk-msg-10') || '{}');
+check('the errored piece is not recorded as processed',
+  !recorded10['778899001122-058.jpg'] && !!recorded10['940011223344-066.jpg']);
+// The lookup failure is not cached either: a repeat tap retries it.
+acmeFails = false;
+stubs.createdDrafts.length = 0;
+const retriedCard = h.handleBulkOptOutClick({ parameters: { messageId: 'bulk-msg-10' } }).navigation.pushed;
+check('a repeat tap retries the errored piece and drafts it',
+  stubs.createdDrafts.length === 1 &&
+  stubs.createdDrafts[0].recipient === 'privacy@acmehealth.example');
+check('the retried run lists both pieces as draft created',
+  (allText(retriedCard).match(/Draft created/g) || []).length === 2);
+stubs.geminiReply = baseGeminiReply;
+
 // --- Back to digest pops the results card ---
 const backResponse = h.handleBulkBackToDigest({});
 check('Back to digest pops the results card', backResponse.navigation.popped === true);

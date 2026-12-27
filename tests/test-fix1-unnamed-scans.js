@@ -101,8 +101,8 @@ const enrichedCard = h.buildSenderOptOutCard_({
   returnAddress: 'Valpak Coupons\n8605 Largo Lakes Dr\nLargo, FL 33773',
   isJunk: 'false', isCurrentResident: 'false', isRealScan: 'true', messageId: 'msg-1',
 });
-check('opt-out card notes the name came from the scan',
-  allText(enrichedCard).indexOf('read from the envelope scan') !== -1);
+check('opt-out card no longer notes the name came from the scan',
+  allText(enrichedCard).indexOf('read from the envelope scan') === -1);
 
 // 1f. The lookup never runs for a placeholder sender name: the
 // opt-out card asks for the company name first, and no Gemini call
