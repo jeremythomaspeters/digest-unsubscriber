@@ -978,18 +978,25 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   if (cached) {
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
-    // cache.
-    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender))) {
-      var hadBadName = isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender);
+    // cache. A cached name the envelope print shortened ("NAVY
+    // FEDERAL" for Navy Federal Credit Union) is re-identified the
+    // same way, so the full name lands without waiting either.
+    var extendedName = cached.matchedSender ? extendSenderNameFromOcrText_(cached.matchedSender, cached.text) : '';
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
+      var oldName = cached.matchedSender;
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameByAddress_(cached.returnAddress);
+      if (cached.matchedSender) {
+        cached.matchedSender = extendSenderNameFromOcrText_(cached.matchedSender, cached.text);
+        if (nameHasOwnName_(cached.matchedSender)) cached.matchedSender = '';
+      }
       if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
       // Re-cache when the name changed, including when a bad cached
       // name ("CPL", a headline read as the name, or the recipient's
       // name) was cleared — otherwise the stale name shows until the
       // 6-hour cache expires.
-      if (cached.matchedSender || hadBadName) setOcrCache_(messageId, scanFilename, cached);
+      if (cached.matchedSender !== oldName) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
   }
@@ -1028,6 +1035,13 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // name learned from an earlier scan at the same return address
     // fills in when neither Gemini nor the envelope print names it.
     if (!result.matchedSender) result.matchedSender = senderNameByAddress_(result.returnAddress);
+    // A name Gemini or the envelope print shortened — "NAVY FEDERAL"
+    // for Navy Federal Credit Union — grows back from the full name
+    // printed elsewhere on the envelope (the postage indicia).
+    if (result.matchedSender) {
+      result.matchedSender = extendSenderNameFromOcrText_(result.matchedSender, result.text);
+      if (nameHasOwnName_(result.matchedSender)) result.matchedSender = '';
+    }
     if (result.matchedSender) rememberSenderByAddress_(result.returnAddress, result.matchedSender);
   }
   // The junk-mail check runs on the OCR text too, not just the digest
@@ -1558,10 +1572,14 @@ function identifyOcrSender_(ocrText) {
   try {
     const result = identifySenderViaGemini_(apiKey, ocrText);
     const name = (result && result.companyName) || '';
+    // Gemini shortens some names ("NAVY FEDERAL" for Navy Federal
+    // Credit Union) — the full name is printed elsewhere on the
+    // envelope, so grow it back before the guards below.
+    const extended = extendSenderNameFromOcrText_(name, ocrText);
     // A one-token name of three letters or fewer is a fragment, not
     // a name — see isShortTokenName_. A name containing the user's
     // own name is the recipient read as the sender.
-    return (isShortTokenName_(name) || nameHasOwnName_(name)) ? '' : name;
+    return (isShortTokenName_(extended) || nameHasOwnName_(extended)) ? '' : extended;
   } catch (err) {
     Logger.log('Sender identification failed: ' + err);
     return '';
@@ -1590,6 +1608,52 @@ function isOverlongName_(name) {
   var clean = normalizeWhitespace_(name || '');
   if (!clean) return false;
   return clean.length > 60 || clean.split(/\s+/).length > 8;
+}
+
+// Postage print, not part of a sender name: the words around a
+// permit indicia ("FIRST CLASS MAIL U.S. POSTAGE PAID", "PERMIT
+// NO. G-10"). A name never grows past one of these.
+function isPostageWord_(word) {
+  var clean = String(word || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  return ['PAID', 'POSTAGE', 'MAIL', 'FIRST', 'CLASS', 'PRESORTED', 'PRSRT', 'STD', 'PERMIT', 'NO', 'US', 'ECRWSS', 'NONPROFIT', 'ORG', 'BULK', 'RATE'].indexOf(clean) !== -1;
+}
+
+// A name Gemini or the envelope print shortened: the full name is
+// often printed elsewhere on the envelope — the Navy Federal scan's
+// logo reads "NAVY FEDERAL", but the postage indicia reads "NAVY
+// FEDERAL CREDIT UNION", and the OCR text has both. When the OCR
+// text holds the returned name followed on the same line by more
+// name-like words, those words join the name. Only plain alphabetic
+// words count (no numbers, ZIPs, or postage print), at most three
+// of them, and the result stays within the headline limit, so a
+// name never grows into a sentence. A name already at its full
+// length, or with nothing after it on its line, comes back
+// unchanged.
+function extendSenderNameFromOcrText_(name, ocrText) {
+  var clean = String(name || '').trim();
+  if (!clean) return '';
+  var lower = clean.toLowerCase();
+  var lines = String(ocrText || '').split(/\r?\n/);
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    var at = line.toLowerCase().indexOf(lower);
+    if (at === -1) continue;
+    var after = line.slice(at + clean.length).trim();
+    if (!after) continue;
+    var words = after.split(/\s+/).filter(Boolean);
+    var extra = [];
+    for (var j = 0; j < words.length && extra.length < 3; j++) {
+      var w = words[j];
+      if (!/^[A-Za-z][A-Za-z'.-]*$/.test(w)) break;
+      if (isPostageWord_(w)) break;
+      extra.push(w);
+    }
+    if (!extra.length) continue;
+    var extended = (clean + ' ' + extra.join(' ')).trim();
+    if (isOverlongName_(extended)) continue;
+    return toTitleCase_(extended);
+  }
+  return clean;
 }
 
 // The recipient's name on the envelope ("JEREMY THOMAS PETERS") is

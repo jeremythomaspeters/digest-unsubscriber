@@ -316,6 +316,8 @@ module.exports = {
   identifyOcrSender_,
   isShortTokenName_,
   isOverlongName_,
+  isPostageWord_,
+  extendSenderNameFromOcrText_,
   lineIsOwnName_,
   nameHasOwnName_,
   isOwnStreet_,
