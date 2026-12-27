@@ -979,10 +979,16 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
     // cache.
-    if (identifySender && cached.text && !cached.matchedSender) {
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender))) {
+      var hadBadName = isShortTokenName_(cached.matchedSender);
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
-      if (cached.matchedSender) setOcrCache_(messageId, scanFilename, cached);
+      if (!cached.matchedSender) cached.matchedSender = senderNameByAddress_(cached.returnAddress);
+      if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
+      // Re-cache when the name changed, including when a bad cached
+      // name ("CPL") was cleared — otherwise the stale name shows
+      // until the 6-hour cache expires.
+      if (cached.matchedSender || hadBadName) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
   }
@@ -1016,6 +1022,12 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // Fall back to the organization line above the return address on
     // the envelope itself.
     if (!result.matchedSender) result.matchedSender = senderNameFromReturnAddress_(result.text);
+    // Same sender, next envelope: its name line may be cut off (the
+    // Jul 18 digest's "MAIL PROCESSING CENTER" read as "CPL"), so a
+    // name learned from an earlier scan at the same return address
+    // fills in when neither Gemini nor the envelope print names it.
+    if (!result.matchedSender) result.matchedSender = senderNameByAddress_(result.returnAddress);
+    if (result.matchedSender) rememberSenderByAddress_(result.returnAddress, result.matchedSender);
   }
   // The junk-mail check runs on the OCR text too, not just the digest
   // HTML: "or Current Resident", PRST STD, and nonprofit indicia are
@@ -1544,11 +1556,26 @@ function identifyOcrSender_(ocrText) {
   if (!apiKey) return '';
   try {
     const result = identifySenderViaGemini_(apiKey, ocrText);
-    return (result && result.companyName) || '';
+    const name = (result && result.companyName) || '';
+    // A one-token name of three letters or fewer is a fragment, not
+    // a name — see isShortTokenName_.
+    return isShortTokenName_(name) ? '' : name;
   } catch (err) {
     Logger.log('Sender identification failed: ' + err);
     return '';
   }
+}
+
+// A name that is a single token of three letters or fewer — "CPL" —
+// is a fragment, not a name: it is what Drive OCR makes of a name
+// line cut off at the top of the envelope window (the Jul 18, 2026
+// digest's "MAIL PROCESSING CENTER" line read as "CPL"). A real
+// sender name is longer or multi-word. Four-letter names ("AARP")
+// are kept: the line between a fragment and a short real name is
+// drawn at three.
+function isShortTokenName_(name) {
+  var clean = normalizeWhitespace_(name || '');
+  return clean.length > 0 && clean.length <= 3 && clean.indexOf(' ') === -1;
 }
 
 // Envelope print that is never the sender's name, even when it sits
@@ -1612,7 +1639,8 @@ function senderNameFromReturnAddress_(ocrText) {
     collected.unshift(line);
   }
   if (!collected.length) return '';
-  return toTitleCase_(collected.join(' '));
+  var name = toTitleCase_(collected.join(' '));
+  return isShortTokenName_(name) ? '' : name;
 }
 
 // "MAIL PROCESSING CENTER" -> "Mail Processing Center". OCR text is
@@ -1630,6 +1658,53 @@ function toTitleCase_(line) {
     if (idx > 0 && keepLower[lower]) return lower;
     return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
   }).join(' ');
+}
+
+// Sender names remembered by return address: the same sender mails
+// again, and its next envelope may have the name line cut off (the
+// Jul 18, 2026 digest's "MAIL PROCESSING CENTER" read as "CPL"), so
+// a name learned from one clean scan — or typed in by the user — is
+// reused for the next scan from the same address. The key uses only
+// the P.O. Box or street number plus the 5-digit ZIP, so a misread
+// +4 (19456-0800 for 19456-0600) still matches. There is no expiry:
+// a sender's name does not go stale, and a correction overwrites the
+// entry.
+const SENDER_BY_ADDRESS_PREFIX = 'DU_SENDER_BY_ADDR_';
+
+function senderAddressKey_(returnAddress) {
+  var clean = String(returnAddress || '');
+  var zip = clean.match(/\b(\d{5})(?:-\d{4})?\b/);
+  if (!zip) return '';
+  var zip5 = zip[1];
+  var box = clean.match(/P\.?\s*O\.?\s*Box\s+(\d+)/i);
+  if (box) return 'pobox-' + box[1] + '-' + zip5;
+  var spelled = { 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10 };
+  var suffixes = { 'street': 'st', 'road': 'rd', 'avenue': 'ave', 'lane': 'ln', 'drive': 'dr', 'boulevard': 'blvd', 'court': 'ct', 'st': 'st', 'rd': 'rd', 'ave': 'ave', 'ln': 'ln', 'dr': 'dr', 'blvd': 'blvd', 'ct': 'ct', 'way': 'way', 'pike': 'pike' };
+  var street = clean.match(/\b(\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+([A-Za-z0-9.'\- ]+?)\s+(St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i);
+  if (!street) return '';
+  var num = spelled[String(street[1]).toLowerCase()] || street[1];
+  var suffix = suffixes[String(street[3]).toLowerCase()] || String(street[3]).toLowerCase();
+  var namePart = (num + ' ' + street[2] + ' ' + suffix).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return namePart + '-' + zip5;
+}
+
+function rememberSenderByAddress_(returnAddress, senderName) {
+  var key = senderAddressKey_(returnAddress);
+  var name = normalizeWhitespace_(senderName || '');
+  if (!key || !name || isShortTokenName_(name)) return;
+  try {
+    PropertiesService.getUserProperties().setProperty(SENDER_BY_ADDRESS_PREFIX + key, name);
+  } catch (err) { /* best-effort: a forgotten name just asks again */ }
+}
+
+function senderNameByAddress_(returnAddress) {
+  var key = senderAddressKey_(returnAddress);
+  if (!key) return '';
+  try {
+    return normalizeWhitespace_(PropertiesService.getUserProperties().getProperty(SENDER_BY_ADDRESS_PREFIX + key) || '');
+  } catch (err) {
+    return '';
+  }
 }
 
 /**
@@ -2525,6 +2600,10 @@ function handleSetSenderNameAndContinue(e) {
     scanFilename: String(params.scanFilename || ''),
     ocrError: String(params.ocrError || '')
   };
+
+  // A name the user types in is remembered by return address, so the
+  // next scan from the same sender is named without asking again.
+  rememberSenderByAddress_(params.returnAddress, name);
 
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().updateCard(buildSenderOptOutCard_(nextParams)))
