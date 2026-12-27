@@ -979,15 +979,16 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
     // cache.
-    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender))) {
-      var hadBadName = isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender);
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender))) {
+      var hadBadName = isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender);
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameByAddress_(cached.returnAddress);
       if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
       // Re-cache when the name changed, including when a bad cached
-      // name ("CPL", or a headline read as the name) was cleared —
-      // otherwise the stale name shows until the 6-hour cache expires.
+      // name ("CPL", a headline read as the name, or the recipient's
+      // name) was cleared — otherwise the stale name shows until the
+      // 6-hour cache expires.
       if (cached.matchedSender || hadBadName) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
@@ -1558,8 +1559,9 @@ function identifyOcrSender_(ocrText) {
     const result = identifySenderViaGemini_(apiKey, ocrText);
     const name = (result && result.companyName) || '';
     // A one-token name of three letters or fewer is a fragment, not
-    // a name — see isShortTokenName_.
-    return isShortTokenName_(name) ? '' : name;
+    // a name — see isShortTokenName_. A name containing the user's
+    // own name is the recipient read as the sender.
+    return (isShortTokenName_(name) || nameHasOwnName_(name)) ? '' : name;
   } catch (err) {
     Logger.log('Sender identification failed: ' + err);
     return '';
@@ -1588,6 +1590,51 @@ function isOverlongName_(name) {
   var clean = normalizeWhitespace_(name || '');
   if (!clean) return false;
   return clean.length > 60 || clean.split(/\s+/).length > 8;
+}
+
+// The recipient's name on the envelope ("JEREMY THOMAS PETERS") is
+// not the sender — even when the saved profile name ("Jeremy Peters")
+// leaves out a middle name. The line is the user's name when every
+// word of the saved name appears in it, in order.
+function lineIsOwnName_(line, ownName) {
+  var ownWords = normalizeWhitespace_(ownName || '').toLowerCase().split(/\s+/).filter(function (w) { return w; });
+  if (!ownWords.length) return false;
+  var words = normalizeWhitespace_(line || '').toLowerCase().split(/\s+/);
+  var j = 0;
+  for (var i = 0; i < words.length && j < ownWords.length; i++) {
+    if (words[i] === ownWords[j]) j++;
+  }
+  return j === ownWords.length;
+}
+
+// A name that contains the user's own name — the recipient's name
+// read as the sender's.
+function nameHasOwnName_(name) {
+  var ownName = '';
+  try { ownName = (getUserProfile_().name || '').trim(); } catch (e) { ownName = ''; }
+  return !!ownName && lineIsOwnName_(name, ownName);
+}
+
+// The street the user lives on, as number + street-name words, from
+// the saved profile address ("352 Valley Brook Rd APT C4, ..." ->
+// number 352, name words [valley, brook]). A street anchor that
+// matches it is the delivery address, not the sender's return
+// address — the PennDOT envelope's return block has no street at
+// all, so the only street match in its OCR text is the delivery
+// address.
+function isOwnStreet_(matchText) {
+  var saved = '';
+  try { saved = getUserProfile_().address || ''; } catch (e) { saved = ''; }
+  var first = String(saved).split(',')[0] || '';
+  var savedParts = normalizeWhitespace_(first).toLowerCase().split(/\s+/);
+  var aptAt = savedParts.indexOf('apt');
+  if (aptAt !== -1) savedParts = savedParts.slice(0, aptAt);
+  var matchParts = normalizeWhitespace_(matchText || '').toLowerCase().split(/\s+/);
+  if (savedParts.length < 2 || matchParts.length < 2) return false;
+  if (savedParts[0] !== matchParts[0]) return false;
+  var savedName = savedParts.slice(1, -1).join(' ');
+  var matchName = matchParts.slice(1, -1).join(' ');
+  return savedName.length > 0 && savedName === matchName;
 }
 
 // Envelope print that is never the sender's name, even when it sits
@@ -1625,8 +1672,13 @@ function senderNameFromReturnAddress_(ocrText) {
   if (anchor) {
     anchorIndex = anchor.index;
   } else {
-    var street = clean.match(/\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i);
-    if (street) anchorIndex = street.index;
+    var streetRe = /\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/gi;
+    var streetMatch;
+    while ((streetMatch = streetRe.exec(clean)) !== null) {
+      // The delivery address is a street match too — never anchor on
+      // the user's own street.
+      if (!isOwnStreet_(streetMatch[0])) { anchorIndex = streetMatch.index; break; }
+    }
   }
   if (anchorIndex === -1) return '';
   var ownName = '';
@@ -1645,7 +1697,7 @@ function senderNameFromReturnAddress_(ocrText) {
     if (/\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/i.test(line)) continue;
     if (/[0-9]/.test(line)) break;
     if (line.length < 3 || !/[A-Za-z]{2}/.test(line)) break;
-    if (ownName && line.toLowerCase() === ownName) break;
+    if (ownName && lineIsOwnName_(line, ownName)) break;
     var isPrint = false;
     for (var j = 0; j < NON_NAME_LINES_.length; j++) {
       if (NON_NAME_LINES_[j].test(line)) { isPrint = true; break; }
@@ -1658,7 +1710,7 @@ function senderNameFromReturnAddress_(ocrText) {
   }
   if (!collected.length) return '';
   var name = toTitleCase_(collected.join(' '));
-  return (isShortTokenName_(name) || isOverlongName_(name)) ? '' : name;
+  return (isShortTokenName_(name) || isOverlongName_(name) || nameHasOwnName_(name)) ? '' : name;
 }
 
 // "MAIL PROCESSING CENTER" -> "Mail Processing Center". OCR text is
