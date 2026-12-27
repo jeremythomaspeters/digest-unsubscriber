@@ -15,6 +15,8 @@ const { check, finish, allText, stubs } = h;
 const AMBULANCE_OCR = 'COMMUNITY AMBULANCE\nASSOCIATION OF SPRINGFIELD\n1414 E. BUTLER PIKE - PO BOX 119\nSPRINGFIELD, IL 62701\nNON-PROFIT\nU.S. POSTAGE PAID\nMS JANE DOE\nOr Current Resident\n123 MAIN ST # 4\nSPRINGFIELD, IL 62701-1234';
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.identifyReply = (prompt) => {
   if (prompt.indexOf('AMBULANCE') !== -1) return { companyName: 'Community Ambulance Association of Springfield' };
   return null;

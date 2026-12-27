@@ -29,6 +29,8 @@ check('verifyEmailOnPage_ no longer exists', !('verifyEmailOnPage_' in h));
 check('checkPageExists_ no longer exists', !('checkPageExists_' in h));
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.userProps.deleteProperty('DU_LOOKUP_acme');
 stubs.geminiReply = {
   email: 'help@acme.com',

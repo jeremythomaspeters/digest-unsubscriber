@@ -51,14 +51,14 @@ check('newline-separated address splits the same way',
   JSON.stringify(h.splitMailingAddress_('123 Main St APT 4\nSpringfield\nIL\n62701'))
   === JSON.stringify({ street: '123 Main St', apartment: 'APT 4', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('address parts join back to the stored form',
-  h.joinMailingAddress_('123 Main St', '4', 'Ambler', 'PA', '62701')
+  h.joinMailingAddress_('123 Main St', '4', 'Springfield', 'IL', '62701')
   === '123 Main St APT 4, Springfield, IL 62701'
   && h.joinMailingAddress_('123 Main St', '4', 'Springfield', 'IL', '62701')
   === '123 Main St APT 4, Springfield, IL 62701'
   && h.joinMailingAddress_('123 Main St', '', 'Springfield', 'IL', '62701')
   === '123 Main St, Springfield, IL 62701');
 check('an APT prefix typed into the box never doubles up',
-  h.joinMailingAddress_('123 Main St', 'APT 4', 'Ambler', 'PA', '62701')
+  h.joinMailingAddress_('123 Main St', 'APT 4', 'Springfield', 'IL', '62701')
   === '123 Main St APT 4, Springfield, IL 62701');
 check('split then join round-trips the stored address',
   h.joinMailingAddress_(
@@ -110,8 +110,8 @@ check('form has one box per part, pre-filled from what is saved',
   && inputs.lastName === 'Morgan'
   && inputs.streetAddress === '123 Main St'
   && inputs.apartment === 'APT 4'
-  && inputs.city === 'Ambler'
-  && inputs.state === 'PA'
+  && inputs.city === 'Springfield'
+  && inputs.state === 'IL'
   && inputs.zipCode === '62701');
 check('the apartment box is named for secondary unit designators',
   inputTitles.apartment === 'Secondary Unit Designator');

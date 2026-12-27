@@ -19,8 +19,8 @@ check('Road becomes RD, Street ST, Avenue AVE, Boulevard BLVD',
   && h.standardizeStreetLine_('123 Main Lane') === '123 MAIN LN'
   && h.standardizeStreetLine_('123 Main Court') === '123 MAIN CT'
   && h.standardizeStreetLine_('123 Main Street') === '123 MAIN ST');
-check('only the last word is a suffix — Valley stays VALLEY',
-  h.standardizeStreetLine_('123 Main St') === '123 MAIN ST'
+check('only the last word is a suffix — Cedar stays CEDAR',
+  h.standardizeStreetLine_('123 Cedar Creek Rd') === '123 CEDAR CREEK RD'
   && h.standardizeStreetLine_('123 Cedar Creek') === '123 CEDAR CRK');
 check('a street with no suffix and a P.O. Box stay readable',
   h.standardizeStreetLine_('123 Main') === '123 MAIN'
@@ -89,7 +89,7 @@ check('a street named Apartment is a street, not a unit',
   JSON.stringify(h.splitMailingAddress_('123 Apartment Rd, Springfield, IL 62701'))
   === JSON.stringify({ street: '123 Apartment Rd', apartment: '', city: 'Springfield', state: 'IL', zip: '62701' }));
 check('join standardizes the designator it stores',
-  h.joinMailingAddress_('123 Main St', 'Apartment 4', 'Ambler', 'PA', '62701')
+  h.joinMailingAddress_('123 Main St', 'Apartment 4', 'Springfield', 'IL', '62701')
   === '123 Main St APT 4, Springfield, IL 62701'
   && h.joinMailingAddress_('500 Business Pkwy', 'STE 200', 'Springfield', 'IL', '62701')
   === '500 Business Pkwy STE 200, Springfield, IL 62701'

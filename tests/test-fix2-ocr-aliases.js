@@ -13,6 +13,8 @@ const h = require('./harness');
 const { check, finish, stubs } = h;
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 
 // Direct identification: Gemini names the company from the OCR text.
 stubs.identifyReply = { companyName: 'Capital One' };

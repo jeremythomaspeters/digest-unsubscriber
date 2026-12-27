@@ -166,7 +166,7 @@ function ocrScanByFilename_(messageId, scanFilename) {
 ### Wiring — folded into Opt out (Dec 24, 2026)
 
 There used to be a second button, "Read return address from scan", with
-its own handler showing the raw OCR text on a card. the user asked for one
+its own handler showing the raw OCR text on a card. The user asked for one
 choice instead, so the OCR now runs inside `handleOptOutClick`: for a
 real scan with no `returnAddress` yet, tapping Opt out first calls
 `ocrScanByFilename_` (cached for 6 hours) and opens the opt-out card

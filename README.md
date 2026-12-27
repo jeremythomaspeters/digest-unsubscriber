@@ -7,7 +7,7 @@
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional on-tap scan OCR, which runs through Google Drive inside your own account. The optional on-tap email lookup calls Google's Gemini API with **your own API key** (see Privacy Policy). Every address it finds is labeled "Found by search, not checked" — the add-on never opens the company's site to verify it, so check it yourself before using it.
+> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional scan OCR, which runs through Google Drive inside your own account. The email lookup and sender identification call Google's Gemini API with **your own API key** (see Privacy Policy) — and only once your key, name, and mailing address are all saved. Opening a digest sends text read from envelopes to Gemini to identify the sender; your saved name and address are removed from that text first, but it may include other names on the mail. Every address the lookup finds is labeled "Found by search, not checked" — the add-on never opens the company's site to verify it, so check it yourself before using it.
 
 ## Privacy & Terms
 
@@ -24,10 +24,10 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **OptOutPrescreen.com** — stops prescreened credit and insurance offers (5 years online, free).
      - **DMAchoice.org** — the ANA Mail Preference Service for prospect marketing mail.
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
-  2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself), submitting their web form, or entering a company email to draft to.
+  2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself) or submitting their web form.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
-- **Unnamed envelope scans:** When a digest names no sender (scan image only), tap Opt out — the add-on first reads the return address off the envelope image (Drive OCR) and asks Gemini to identify the company from the OCR text (no hardcoded company list — the AI names it at runtime), and the identified name carries into the opt-out and lookup steps. No identification means the add-on asks you for the company name as printed on the envelope instead of using "Envelope Scan #N". If the scan cannot be read, the opt-out card says so instead of silently opening without an address.
-- **Current Resident / PRST STD:** Mailpieces marked `"or Current Resident"` or `PRST STD` (bulk Marketing Mail) are badged `JUNK` (with a note that `"or Current Resident"` mail cannot be opted out of). The same check also runs on OCR text from an envelope scan. `Presorted First-Class` pieces are **not** flagged because banks and insurers mail real statements that way.
+- **Unnamed envelope scans:** When a digest names no sender (scan image only), the add-on first reads the return address off the envelope image (Drive OCR) and asks Gemini to identify the company from the OCR text (no hardcoded company list — the AI names it at runtime), and the identified name carries into the opt-out and lookup steps. Gemini is only called once your key, name, and mailing address are all saved, and your saved name and address are removed from the text first. The same identification also runs when a digest opens. No identification means the add-on asks you for the company name as printed on the envelope instead of using "Envelope Scan #N". If the scan cannot be read, the opt-out card says so instead of silently opening without an address.
+- **Class of mail / Current Resident:** Every real scan shows its class of mail as plain text (First-Class Mail, USPS Marketing Mail, Nonprofit) — no JUNK badge. Mail addressed to "or Current Resident" can be opted out of through the national opt-out registries or by asking the sender directly.
 
 ---
 
@@ -40,7 +40,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 | `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
 | `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
 | `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
-| `https://www.googleapis.com/auth/script.external_request` | Optional email lookup only: calls Google's Gemini API (with your own key). It never fetches company pages. Only used when an opt-out card opens for a sender with no known email contact. |
+| `https://www.googleapis.com/auth/script.external_request` | Email lookup and sender identification: calls Google's Gemini API (with your own key). It never fetches company pages. Only called once your key, name, and mailing address are all saved — when a digest opens (to identify an unnamed sender) or when an opt-out card opens (to find a contact email). |
 
 ---
 
@@ -68,8 +68,8 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 5. First open any **non-digest** email — confirm it shows the one-line notice that it only works on USPS Informed Delivery digests.
 6. Now open a real USPS Informed Delivery email (from `email.informeddelivery.usps.com`, subject starting with `"Your Daily Digest"`):
    - Click **Authorize access** on first run and grant the 6 permissions.
-   - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), and any **JUNK** badges.
-   - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** (known contact like AARP or Uline) or shows the return address and lets you enter a company email to draft to.
+   - Confirm each mailpiece shows its sender name, **Real Envelope Scan** (with scan image) vs **Advertiser Campaign** (advertiser art dropped), and its class of mail as plain text (First-Class Mail, USPS Marketing Mail, Nonprofit).
+   - Click **Opt out** on a sender to enter your name & mailing address once, and verify it either opens a Gmail **draft** to a contact email the lookup found, or shows the sender's opt-out page as a link.
 
 ---
 

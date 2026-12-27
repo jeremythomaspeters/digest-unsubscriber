@@ -1207,6 +1207,22 @@ function getLookupApiKey_() {
   return scriptKey.trim();
 }
 
+// Gemini is only called once the user has saved all three things the
+// calls need: their own key, and their name and address. The name and
+// address are what the add-on strips from envelope text before sending
+// it (see redactOwnDetailsFromOcrText_), so without them saved there
+// is nothing safe to send. The gate covers every Gemini call: the
+// identify when a digest opens, the identify on Opt out, and the email
+// lookup. Without it the add-on still runs Drive OCR, the mail-class
+// label read, and the return-address-fallback / remembered-name naming
+// — only the Gemini step is skipped, so a scan Gemini alone could name
+// stays unnamed until the user taps Opt out (which still identifies on
+// demand, once the three are saved).
+function geminiCallReady_() {
+  const profile = getUserProfile_();
+  return !!(getLookupApiKey_() && profile.name && profile.address);
+}
+
 function handleSaveLookupKeyClick(e) {
   const formInput = (e && e.formInput) || {};
   const key = String(formInput.lookupApiKey || '').trim();
@@ -1254,7 +1270,7 @@ function handleOpenHomepage(e) {
  * @param {string} senderName
  * @param {string} returnAddress
  * @return {{status: string, email: string, sourceUrl: string, pageUrl: string, message: string, cached: boolean}}
- *   status: 'found' | 'page_only' | 'not_found' | 'no_key' | 'error'
+ *   status: 'found' | 'page_only' | 'not_found' | 'no_key' | 'no_profile' | 'error'
  */
 function lookupCompanyEmail_(senderName, returnAddress) {
   const key = normalizeSenderKey_(senderName);
@@ -1283,6 +1299,14 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   const apiKey = getLookupApiKey_();
   if (!apiKey) {
     return { status: 'no_key', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+  }
+
+  // The same gate as the identify: no fresh Gemini call without the
+  // key, name, and address all saved (see geminiCallReady_). A saved
+  // lookup result above needs no call, so it is returned before this.
+  const profile = getUserProfile_();
+  if (!profile.name || !profile.address) {
+    return { status: 'no_profile', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
   }
 
   let candidate;
@@ -1597,18 +1621,193 @@ function parseIdentifyJson_(text) {
 }
 
 /**
- * Names the sender of one envelope scan via Gemini, or '' when the key
- * is not set or the call fails. A failed identification must not break
- * the OCR tap — the card asks the user for the company name instead.
+ * Removes the user's own saved name and address from OCR text before
+ * it is sent to Gemini to identify a sender. Envelope scans print the
+ * recipient's name and delivery address, and that text would otherwise
+ * go to Gemini with the rest of the scan. Matching tolerates OCR
+ * variation: case, punctuation, a middle name present, absent, or as
+ * an initial, a spelled-out street suffix ("Road") vs its abbreviation
+ * ("Rd"), a unit designator written any way ("APT 4", "# 4", "Apt. 4",
+ * or a bare number), and line breaks or commas anywhere between the
+ * parts. A short truncated remnant after the street ("# Lo" for a
+ * cut-off apartment-complex name) goes with the address. Only the
+ * user's own details are removed: a sender's return address, a
+ * different name, or a different ZIP in the same text is left alone —
+ * the street match needs the user's own street number, and the city /
+ * state / ZIP are only removed as part of the full address, never on
+ * their own.
+ *
+ * @param {string} ocrText
+ * @return {string} The text with the user's name and address removed.
+ */
+function redactOwnDetailsFromOcrText_(ocrText) {
+  const text = String(ocrText || '');
+  if (!text) return '';
+  const profile = getUserProfile_();
+  const name = (profile.name || '').trim();
+  const address = (profile.address || '').trim();
+  if (!name && !address) return text;
+
+  // Words with their character offsets, so matched spans can be cut
+  // out of the original text.
+  const tokens = [];
+  const wordRe = /[A-Za-z0-9]+/g;
+  let m;
+  while ((m = wordRe.exec(text)) !== null) {
+    tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+  }
+  if (!tokens.length) return text;
+  const lower = tokens.map(function (t) { return t.word.toLowerCase(); });
+  const cut = []; // [start, end) char ranges to remove
+
+  function cutTokens(from, to) {
+    if (to > from) cut.push([tokens[from].start, tokens[to - 1].end]);
+  }
+
+  // Canonical street-suffix form ("road" and "rd" are both "rd").
+  function canonicalSuffix(word) {
+    const upper = String(word || '').toUpperCase();
+    return USPS_STREET_SUFFIXES_[upper] || upper;
+  }
+
+  // --- the saved name: full, first+last, or first+initial+last ---
+  if (name) {
+    const parts = name.split(/\s+/).filter(Boolean).map(function (w) { return w.toLowerCase(); });
+    const candidates = [];
+    if (parts.length >= 2) {
+      candidates.push(parts); // full name, middle included
+      candidates.push([parts[0], parts[parts.length - 1]]); // no middle
+      if (parts.length >= 3) {
+        candidates.push([parts[0], parts[1].charAt(0), parts[parts.length - 1]]); // middle initial
+      }
+    }
+    for (let i = 0; i < tokens.length; i++) {
+      for (let c = 0; c < candidates.length; c++) {
+        const cand = candidates[c];
+        if (i + cand.length > tokens.length) continue;
+        let ok = true;
+        for (let j = 0; j < cand.length; j++) {
+          if (lower[i + j] !== cand[j]) { ok = false; break; }
+        }
+        if (ok) cutTokens(i, i + cand.length);
+      }
+    }
+  }
+
+  // --- the saved address: the full address, or the street part alone ---
+  if (address) {
+    const parsed = splitMailingAddress_(address);
+    const streetWords = String(parsed.street || '').split(/\s+/).filter(Boolean);
+    const cityWords = String(parsed.city || '').split(/\s+/).filter(Boolean);
+    const state = String(parsed.state || '').toLowerCase();
+    const zip5 = String(parsed.zip || '').slice(0, 5);
+    if (streetWords.length >= 2 && /^\d+$/.test(streetWords[0])) {
+      const number = streetWords[0];
+      // Street name words: all but the number and the last word (the
+      // suffix), each matched as printed — only the suffix varies.
+      const nameWords = streetWords.slice(1, -1).map(function (w) { return w.toLowerCase(); });
+      const suffix = canonicalSuffix(streetWords[streetWords.length - 1]);
+      // Unit: designator + number, a bare number, a bare designator
+      // with no number ("REAR"), or nothing at all.
+      let unitNumber = '';
+      const apt = String(parsed.apartment || '').trim();
+      if (apt) {
+        const aptParts = apt.split(/\s+/).filter(Boolean);
+        unitNumber = aptParts[aptParts.length - 1].toLowerCase();
+      }
+      const isUnitDesignator = function (w) {
+        return !!USPS_SECONDARY_UNIT_DESIGNATORS_[String(w || '').toUpperCase()];
+      };
+      const isShortFiller = function (w) {
+        return /^[a-z]+$/.test(w) && w.length <= 4;
+      };
+      for (let i = 0; i < tokens.length; i++) {
+        if (lower[i] !== number) continue;
+        let j = i + 1;
+        let k = 0;
+        while (k < nameWords.length && j < tokens.length && lower[j] === nameWords[k]) { j++; k++; }
+        if (k < nameWords.length) continue;
+        // Suffix, spelled out or abbreviated.
+        if (j >= tokens.length || canonicalSuffix(lower[j]) !== suffix) continue;
+        j++;
+        // Unit, in any form — or no unit at all.
+        if (unitNumber) {
+          if (j < tokens.length && lower[j] === unitNumber) {
+            j++; // bare number, or a bare designator like REAR
+          } else if (j < tokens.length && isUnitDesignator(lower[j])) {
+            j++;
+            if (j < tokens.length && lower[j] === unitNumber) j++;
+            else continue; // a designator with the wrong number is a different unit, not the user's
+          }
+          // No unit token: the street alone still matches below.
+        }
+        const streetEnd = j;
+        // Full address: the city, state, and ZIP, with at most two
+        // short filler tokens before the city for a truncated remnant
+        // after the street ("# Lo" for a cut-off apartment-complex
+        // name). The city is tried first at each step, so a short city
+        // word ("New" in "New York") is read as the city, not filler.
+        let fullEnd = -1;
+        for (let f = 0; f <= 2; f++) {
+          let jj = j;
+          let ok = true;
+          for (let t = 0; t < f; t++) {
+            if (jj >= tokens.length || !isShortFiller(lower[jj])) { ok = false; break; }
+            jj++;
+          }
+          if (!ok) break;
+          let c = 0;
+          while (c < cityWords.length && jj < tokens.length && lower[jj] === cityWords[c].toLowerCase()) { jj++; c++; }
+          if (c < cityWords.length) continue;
+          if (!state || jj >= tokens.length || lower[jj] !== state) continue;
+          jj++;
+          if (jj >= tokens.length || lower[jj] !== zip5) continue;
+          jj++;
+          if (jj < tokens.length && /^\d{4}$/.test(lower[jj])) jj++; // +4
+          fullEnd = jj;
+          break;
+        }
+        if (fullEnd !== -1) {
+          cutTokens(i, fullEnd);
+          continue;
+        }
+        // No full address: the street part alone is still the user's
+        // delivery address, so it goes.
+        cutTokens(i, streetEnd);
+      }
+    }
+  }
+
+  if (!cut.length) return text;
+  cut.sort(function (a, b) { return a[0] - b[0]; });
+  let out = '';
+  let at = 0;
+  for (let c = 0; c < cut.length; c++) {
+    if (cut[c][0] < at) continue; // overlapping span, already removed
+    out += text.slice(at, cut[c][0]);
+    at = cut[c][1];
+  }
+  out += text.slice(at);
+  return normalizeWhitespace_(out);
+}
+
+/**
+ * Names the sender of one envelope scan via Gemini, or '' when the key,
+ * name, or address is not saved or the call fails. A failed
+ * identification must not break the OCR tap — the card asks the user
+ * for the company name instead. The saved name and address are removed
+ * from the OCR text before it is sent (see
+ * redactOwnDetailsFromOcrText_); the full text is still used locally
+ * below, to grow a shortened name back from the envelope print.
  *
  * @param {string} ocrText
  * @return {string} The company name, or ''.
  */
 function identifyOcrSender_(ocrText) {
+  if (!geminiCallReady_()) return '';
   const apiKey = getLookupApiKey_();
-  if (!apiKey) return '';
   try {
-    const result = identifySenderViaGemini_(apiKey, ocrText);
+    const result = identifySenderViaGemini_(apiKey, redactOwnDetailsFromOcrText_(ocrText));
     const name = (result && result.companyName) || '';
     // Gemini shortens some names ("NAVY FEDERAL" for Navy Federal
     // Credit Union) — the full name is printed elsewhere on the
@@ -1772,7 +1971,7 @@ function nameHasOwnName_(name) {
 
 // The street the user lives on, as number + street-name words, from
 // the saved profile address ("123 Main St APT 4, ..." ->
-// number 123, name words [cedar, creek]). A street anchor that
+// number 123, name words [main]). A street anchor that
 // matches it is the delivery address, not the sender's return
 // address — the PennDOT envelope's return block has no street at
 // all, so the only street match in its OCR text is the delivery
@@ -2062,6 +2261,7 @@ function buildLookupCard_() {
       CardService.newTextParagraph().setText(
         'The email lookup searches the web for a company\'s published contact email when an opt-out card opens. ' +
         'Every address it finds is labeled "Found by search, not checked" — the add-on never opens the company\'s site to verify it, so check it yourself before using it. ' +
+        'Opening a digest also sends text read from envelopes to Gemini to identify the sender, once your key, name, and address are all saved — your saved name and address are removed from that text first, but it may include other names on the mail. ' +
         'It needs your own Gemini API key (get one at Google AI Studio; the key needs billing enabled for Search grounding, ' +
         'which includes 5,000 free grounded searches a month). The key is stored privately in your own account settings and is only sent to Google\'s Gemini API when the add-on searches for a contact email. ' +
         (lookupKeySet ? '<b>Status: key saved.</b>' : '<b>Status: no key set.</b>')
@@ -2664,7 +2864,7 @@ function buildBulkOptOutResultCard_(result, messageId, selectedFilenames) {
       ? r.senderName : 'Unnamed scan';
     let line = '<b>' + escapeHtml_(name) + '</b> — ';
     if (r.status === 'draft') {
-      line += 'Draft created' + (r.email ? ' — ' + escapeHtml_(r.email) : '');
+      line += 'Draft created' + (r.email ? ' — ' + escapeHtml_(r.email) + ' — check this address first' : '');
     } else if (r.status === 'page_only') {
       line += 'Web form only — no published email';
     } else if (r.status === 'not_found') {
@@ -3162,6 +3362,22 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
     return result;
   }
 
+  if (result.status === 'no_profile') {
+    cardBuilder.addSection(CardService.newCardSection()
+      .setHeader('Email Lookup')
+      .addWidget(
+        CardService.newTextParagraph().setText(
+          'Email lookup needs your name and mailing address saved first — the drafts are addressed with them, and Gemini is only called once your key, name, and address are all saved. Add them from the add-on\'s ⋮ menu — "Mailing Address".'
+        )
+      )
+      .addWidget(
+        CardService.newTextButton()
+          .setText('Open Mailing Address')
+          .setOnClickAction(CardService.newAction().setFunctionName('handleOpenMailingAddressCard'))
+      ));
+    return result;
+  }
+
   if (result.status === 'found') {
     const section = CardService.newCardSection()
       .setHeader('Found by search, not checked')
@@ -3610,7 +3826,7 @@ function joinPersonName_(first, middle, last) {
  * form: street, apartment, city, state, ZIP. The apartment is the
  * "APT 4" tail of the street part (or its own comma part, "123 Main
  * St, APT 4, ..."), when there is one; the state and ZIP may be one
- * part ("PA 62701") or two ("PA", "62701"). Parts that are
+ * part ("IL 62701") or two ("IL", "62701"). Parts that are
  * missing come back as '' — the form leaves them blank rather than
  * guessing.
  *
@@ -3724,8 +3940,8 @@ function readProfileFormInput_(formInput) {
 // abbreviations (pe.usps.com/text/pub28/28apc_002.htm). Keys are the
 // primary suffix and its commonly used forms; values are the Postal
 // Service standard abbreviation. Only the LAST word of a street is
-// ever a suffix — "Valley" in "Cedar Creek Rd" is the street's
-// name and stays "VALLEY", while "Rd" becomes "RD".
+// ever a suffix — "Cedar" in "Cedar Creek Rd" is the street's
+// name and stays "CEDAR", while "Rd" becomes "RD".
 var USPS_STREET_SUFFIXES_ = {
   ALLEE: 'ALY', ALLEY: 'ALY', ALLY: 'ALY', ALY: 'ALY',
   ANEX: 'ANX', ANNEX: 'ANX', ANNX: 'ANX', ANX: 'ANX',

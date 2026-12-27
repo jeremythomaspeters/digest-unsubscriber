@@ -15,6 +15,8 @@ const h = require('./harness');
 const { check, finish, allText, stubs } = h;
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Taylor Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 stubs.identifyReply = (prompt) => {
   if (prompt.indexOf('Wissahickon') !== -1) return { companyName: 'Wissahickon Valley Public Library' };
   if (prompt.indexOf('AMBULANCE') !== -1) return { companyName: 'Community Ambulance Association of Springfield' };
@@ -104,7 +106,7 @@ const CVS_OCR = [
   'Postmaster, please deliver from 12/28/2026 through 12/31/2026.',
   'D: P105 T4221',
   'Alex Morgan',
-  '123 Main St Apt 4 # Lo Ambler PA 62701',
+  '123 Main St Apt 4 Springfield IL 62701',
   '00404868011',
   'W9431702',
   'MIX',
