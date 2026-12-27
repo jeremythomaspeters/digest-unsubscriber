@@ -86,4 +86,74 @@ check('digest card carries no Current Resident note',
 check('digest card shows the OCR-identified sender name for the scan',
   allText(digestCard).indexOf('Community Ambulance Association of Springfield') !== -1);
 
+// "PRSRT STD" is the current DMM marking (DMM 202.3.5), and Drive OCR
+// read it as "PRSRT STO" on the Dec 26, 2026 CVS scan (2125815968-036.jpg)
+// — the D read as an O. Both flag; a bare "STO" does not.
+const CVS_OCR = [
+  'One CVS Drive',
+  'Mail Code 1107',
+  'Woonsocket, RI 02896-0811',
+  'PRSRT STO',
+  'US. Postage',
+  'PAID CVS Pharmacy',
+  'Your local CVS Pharmacy is here for you',
+  'We\'re committed to supporting your health. Whether it\'s immunizations, Rx delivery or helping you look for ways to save, we make it easier to access the care you need.',
+  'Pick up prescriptions at the pharmacy or get eligible prescriptions delivered the same day',
+  'Our pharmacists can search manufacturer coupons, insurance coverage and more ways to save" Manage and refill prescriptions in the CVS Health app',
+  'This is not a bill. It is a marketing message from CVS Pharmacy".',
+  'Postmaster, please deliver from 12/28/2026 through 12/31/2026.',
+  'D: P105 T4221',
+  'Jeremy Peters',
+  '352 Valley Brook Rd Apt C4 # Lo Ambler PA 19002-4343',
+  '00404868011',
+  'W9431702',
+  'MIX',
+  'FSC',
+  'FSC" C018141',
+].join('\n');
+stubs.fakeMessage = {
+  getAttachments: () => [
+    { getName: () => '1024384065-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1031584434-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1024494624-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '2125815968-036.jpg', copyBlob: () => ({}) },
+  ],
+};
+stubs.ocrText = CVS_OCR;
+r = h.ocrScanByFilename_('msg-np-cvs', '2125815968-036.jpg', true);
+check('CVS scan: "PRSRT STO" (Drive OCR misread of PRSRT STD) flags as USPS Marketing Mail',
+  r.isJunk === true && r.isPrstStd === true &&
+  r.junkReasons.indexOf('USPS Marketing Mail') !== -1);
+check('CVS scan: return address reads off the scan',
+  r.returnAddress.indexOf('One CVS Drive') !== -1);
+
+check('"PRSRT STD" (the current DMM marking) flags as USPS Marketing Mail',
+  h.detectJunkIndicia_('PRSRT STD\nU.S. Postage\nPAID').isPrstStd === true &&
+  h.detectJunkIndicia_('PRSRT STD\nU.S. Postage\nPAID').reasons.indexOf('USPS Marketing Mail') !== -1);
+check('a bare "STO" with no PRSRT/PRST before it does not flag',
+  h.detectJunkIndicia_('STO 123\nSomewhere').isJunk === false);
+check('"PRSRT STONE" does not flag (no word boundary after STO)',
+  h.detectJunkIndicia_('PRSRT STONE').isJunk === false);
+check('Presorted First-Class still wins over a PRSRT STD indicia',
+  h.detectJunkIndicia_('PRSRT STD\nPRESORTED FIRST-CLASS MAIL').isJunk === false);
+
+// End to end: the digest parse contributes nothing (no indicia text in
+// the digest HTML), and the CVS piece shows its label from the OCR text
+// alone, through the auto-identify hint.
+stubs.ocrText = CVS_OCR;
+const cvsDigest = {
+  counts: { mailpieces: 1 },
+  mailpieces: [{
+    senderName: 'Envelope Scan #1', isRealScan: true, hasExplicitSender: false,
+    scanFilename: '2125815968-036.jpg', imageDataUrl: '', returnAddress: '',
+    isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [],
+  }],
+};
+h.identifyUnnamedScans_('msg-np-cvs-2', cvsDigest);
+const cvsCard = h.buildDigestCard_(cvsDigest, { messageId: 'msg-np-cvs-2', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
+check('digest card shows USPS Marketing Mail for the CVS piece, from the OCR text alone',
+  allText(cvsCard).indexOf('USPS Marketing Mail.') !== -1);
+check('digest card shows no JUNK indicator for the CVS piece',
+  allText(cvsCard).indexOf('JUNK') === -1);
+
 finish('nonprofit indicia is a mail-class label');

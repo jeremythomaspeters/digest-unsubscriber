@@ -158,4 +158,89 @@ const knownCard = h.buildSenderOptOutCard_({
 check('every sender runs the lookup now', stubs.geminiCalls > 0);
 check('looked-up card still offers the draft', !!findButton(knownCard, 'handleCreateOptOutDraft'));
 
+// The two sentences are gone from the opt-out card: no "read from the
+// envelope scan" note, and no "only used to identify the company" note
+// under the return address — the address is shown, nothing more.
+stubs.geminiReply = {
+  email: 'privacy@capitalone.com',
+  sourceUrl: 'https://www.capitalone.com/contact',
+  optOutPageUrl: 'https://www.capitalone.com/opt-out',
+};
+const plainCard = h.buildSenderOptOutCard_({
+  senderName: 'Capital One', hasExplicitSender: 'true', senderFromOcr: 'true',
+  returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
+  isRealScan: 'true', messageId: 'm1',
+});
+check('opt-out card carries neither removed sentence',
+  allText(plainCard).indexOf('read from the envelope scan') === -1 &&
+  allText(plainCard).indexOf('only used to identify the company') === -1);
+check('opt-out card still shows the return address itself',
+  allText(plainCard).indexOf('P.O. Box 85149, Richmond, VA 23295-0001') !== -1);
+
+// A 429 is a rate limit, not a permissions problem: the card says to
+// wait a minute and try again, with no re-authorization line.
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
+stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 429'); };
+const rateCard = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+const rateText = allText(rateCard);
+check('a 429 says the rate limit was hit and to wait a minute',
+  rateText.indexOf('Email lookup failed: Gemini lookup failed: Gemini API returned HTTP 429') !== -1 &&
+  rateText.indexOf('The Gemini rate limit was hit — wait a minute and try again.') !== -1);
+check('a 429 carries no re-authorization line',
+  rateText.indexOf('re-authorizing') === -1);
+
+// Auth failures still get the re-authorization line.
+stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 403'); };
+const authCard = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+check('a 403 keeps the re-authorization line',
+  allText(authCard).indexOf('re-authorizing with the new scope') !== -1 &&
+  allText(authCard).indexOf('rate limit') === -1);
+stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 401'); };
+const auth401Card = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+check('a 401 keeps the re-authorization line',
+  allText(auth401Card).indexOf('re-authorizing with the new scope') !== -1);
+
+// Any other error gets no extra line at all.
+stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 500'); };
+const otherCard = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+const otherText = allText(otherCard);
+check('a non-auth, non-rate-limit error gets no extra line',
+  otherText.indexOf('Email lookup failed: Gemini lookup failed: Gemini API returned HTTP 500') !== -1 &&
+  otherText.indexOf('re-authorizing') === -1 &&
+  otherText.indexOf('rate limit') === -1);
+
+// A failed lookup is never cached: the same card, reopened with the
+// lookup working, shows the found result instead of the old error.
+stubs.geminiReply = () => { throw new Error('Gemini API returned HTTP 429'); };
+const failedFirst = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+check('first tap with a failing lookup shows the error',
+  allText(failedFirst).indexOf('The Gemini rate limit was hit') !== -1);
+stubs.geminiReply = {
+  email: 'privacy@acme.example',
+  sourceUrl: 'https://acme.example/contact',
+  optOutPageUrl: '',
+};
+const retriedCard = h.buildSenderOptOutCard_({
+  senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '',
+  isRealScan: 'false', messageId: 'm1',
+});
+check('a re-tap after a failed lookup retries and finds the email',
+  allText(retriedCard).indexOf('Found by search, not checked') !== -1 &&
+  allText(retriedCard).indexOf('privacy@acme.example') !== -1);
+
 finish('opt-out lookup runs inline');
