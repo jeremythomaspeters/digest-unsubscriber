@@ -1,0 +1,116 @@
+// The recipient is not the sender: the Aug 20, 2026 digest (message
+// id 1a01f658e2c85e1b, scan 1014406225-036.jpg) named its PennDOT
+// mailpiece "Penndot Alex Taylor Morgan" — the user's own name,
+// after the indicia word. The name should be blank (the card asks)
+// or the sender's, never the recipient's.
+//
+// Root cause, verified against Drive OCR's exact text for the scan
+// (converted Doc, read Dec 27, 2026, deleted after): the PennDOT
+// envelope's return block has no street address and no P.O. Box —
+// "Bureau of Driver Licensing / Harrisburg, PA 17104-2516" — so the
+// return-address fallback's street anchor fell through to the only
+// street match in the text, the delivery address "123 CEDAR CREEK
+// RD", and walked up from it. The line above the anchor is the
+// recipient's name on the same line ("ALEX TAYLOR MORGAN 123
+// CEDAR CREEK RD APT 4"), and the own-name guard missed it
+// because the saved profile name ("Alex Morgan") leaves out the
+// middle name. The line above that is the indicia word "PENNDOT",
+// so the fallback joined the two into "Penndot Alex Taylor Morgan
+// Morgan".
+//
+// Fix, in three layers: the street anchor never lands on the user's
+// own street (number + street-name words from the saved address);
+// the own-name guard matches the saved name's words in order, so a
+// middle name no longer hides the recipient; and any name
+// containing the user's own name is rejected wherever it comes
+// from — the fallback, Gemini's answer, and a stale cached name,
+// which re-identifies on reopen like "CPL" and a headline name do.
+// The envelope has no usable return address either (the delivery
+// address is skipped), so that stays blank too.
+// Run with: node tests/test-sender-name-not-own.js
+const h = require('./harness');
+const { check, finish, stubs } = h;
+
+stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+
+// Drive OCR's exact text for the Aug 20 PennDOT scan
+// (1014406225-036.jpg).
+const PENNDOT_OCR = [
+  'ENDL-108 (5-25)',
+  'Pennsylvania',
+  'Department of Transportation',
+  'www.pa.goldm',
+  'Bureau of Driver Licensing',
+  'Harrisburg, PA 17104-2516',
+  'PRESORTED FIRST CLASS MAIL.',
+  'US POSTAGE PAID',
+  'PENNDOT',
+  'ALEX TAYLOR MORGAN 123 MAIN ST APT 4',
+  'AMBLER',
+  'PA 62701',
+  'SIGNATURE',
+  '022 GTEUAP1 62701',
+].join('\n');
+
+const BAD_NAME = 'Penndot Alex Taylor Morgan';
+
+// The fallback finds no sender anchor on this envelope — it stays
+// blank instead of naming the recipient.
+check('fallback does not name the recipient as the sender',
+  h.senderNameFromReturnAddress_(PENNDOT_OCR) === '');
+
+// The envelope has no usable return address: the delivery address
+// is the user's own and is skipped.
+check('return address stays blank, not the delivery address',
+  h.extractReturnAddressFromOcrText_(PENNDOT_OCR) === '');
+
+// The street check: his street is his, other streets are not.
+check('own street is recognised, other streets are not',
+  h.isOwnStreet_('123 MAIN ST') === true
+  && h.isOwnStreet_('510 N Third Street') === false
+  && h.isOwnStreet_('352 Main St') === false
+  && h.isOwnStreet_('100 Race St') === false);
+
+// The own-name check: a middle name does not hide the recipient.
+check('middle name does not hide the recipient',
+  h.lineIsOwnName_('ALEX TAYLOR MORGAN', 'Alex Morgan') === true
+  && h.lineIsOwnName_('ALEX MORGAN', 'Alex Morgan') === true
+  && h.lineIsOwnName_('Pennsylvania Democratic Party', 'Alex Morgan') === false
+  && h.lineIsOwnName_('PENNDOT', 'Alex Morgan') === false);
+check('a name containing the recipient is rejected',
+  h.nameHasOwnName_(BAD_NAME) === true
+  && h.nameHasOwnName_('Pennsylvania Democratic Party') === false);
+
+// End to end, fresh scan: Gemini names nothing (as in production),
+// the fallback finds no anchor, and the card gets a blank name
+// instead of the recipient's.
+stubs.identifyReply = () => ({ companyName: '' });
+stubs.ocrText = PENNDOT_OCR;
+stubs.fakeMessage = {
+  getAttachments: () => [
+    { getName: () => '1014406225-036.jpg', copyBlob: () => ({}) },
+  ],
+};
+const fresh = h.ocrScanByFilename_('msg-penndot-1', '1014406225-036.jpg', true);
+check('fresh scan stays blank, not the recipient',
+  fresh.matchedSender === '');
+
+// A stale cached recipient name is cleared on reopen, without a
+// second Drive OCR.
+stubs.userCache._store.set('DU_OCR_msg-penndot-2_1014406225-036.jpg', JSON.stringify({
+  text: PENNDOT_OCR,
+  returnAddress: '',
+  matchedSender: BAD_NAME,
+  isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false,
+  junkReasons: [],
+}));
+stubs.identifyReply = () => ({ companyName: '' });
+stubs.driveCreateCalls = 0;
+const reopened = h.ocrScanByFilename_('msg-penndot-2', '1014406225-036.jpg', true);
+check('reopen clears the stale cached recipient name',
+  reopened.matchedSender === '' && stubs.driveCreateCalls === 0);
+check('the cache no longer holds the recipient name',
+  h.getOcrCache_('msg-penndot-2', '1014406225-036.jpg').matchedSender === '');
+
+finish('the recipient is not the sender');
