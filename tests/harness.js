@@ -162,7 +162,6 @@ global.CacheService = {
 const urlPages = new Map(); // url -> { code, text }
 let geminiReply = null; // { email, sourceUrl, optOutPageUrl } or null (no candidate)
 let identifyReply = null; // { companyName } or null, or a function (promptText) => reply
-let summaryReply = null; // plain summary text, or a function (promptText) => text
 let geminiGroundingUrls = []; // URLs Google Search cited for the reply
 let geminiCalls = 0;
 const urlFetchCalls = [];
@@ -181,21 +180,6 @@ global.UrlFetchApp = {
       if (promptText.indexOf('Identify the company that sent this piece of physical mail') !== -1) {
         const reply = typeof identifyReply === 'function' ? identifyReply(promptText) : identifyReply;
         const text = reply ? JSON.stringify(reply) : 'No company is named in this text.';
-        return {
-          getResponseCode: () => 200,
-          getContentText: () => JSON.stringify({
-            candidates: [{ content: { parts: [{ text }] } }],
-          }),
-        };
-      }
-      // Mail summary (vision call): the prompt text is parts[0] and the
-      // envelope scans follow as inline_data image parts. The reply is
-      // plain summary text, not JSON — return it verbatim, not
-      // JSON.stringify'd, so the code under test reads the same text
-      // Gemini would return in production.
-      if (promptText.indexOf('These are incoming mail envelopes.') !== -1) {
-        const reply = typeof summaryReply === 'function' ? summaryReply(promptText) : summaryReply;
-        const text = reply || 'No summary returned.';
         return {
           getResponseCode: () => 200,
           getContentText: () => JSON.stringify({
@@ -228,13 +212,18 @@ global.UrlFetchApp = {
 
 // --- GmailApp stub ---
 let fakeMessage = null;
+const createdDrafts = [];
 global.GmailApp = {
   setCurrentMessageAccessToken: () => {},
   getMessageById: (id) => {
     if (!fakeMessage) throw new Error('No fake message configured for id ' + id);
     return fakeMessage;
   },
-  createDraft: (recipient, subject, body) => ({ recipient, subject, body }),
+  createDraft: (recipient, subject, body) => {
+    const draft = { recipient, subject, body };
+    createdDrafts.push(draft);
+    return draft;
+  },
 };
 
 // --- Drive stub (OCR) ---
@@ -316,8 +305,6 @@ module.exports = {
     set geminiReply(v) { geminiReply = v; },
     get identifyReply() { return identifyReply; },
     set identifyReply(v) { identifyReply = v; },
-    get summaryReply() { return summaryReply; },
-    set summaryReply(v) { summaryReply = v; },
     get geminiGroundingUrls() { return geminiGroundingUrls; },
     set geminiGroundingUrls(v) { geminiGroundingUrls = v; },
     get geminiCalls() { return geminiCalls; },
@@ -330,6 +317,7 @@ module.exports = {
     set driveCreateError(v) { driveCreateError = v; },
     get driveRemoveCalls() { return driveRemoveCalls; },
     set driveRemoveCalls(v) { driveRemoveCalls = v; },
+    get createdDrafts() { return createdDrafts; },
     set fakeMessage(m) { fakeMessage = m; },
   },
   // Functions under test, exported from the eval'd Code.gs.
@@ -388,11 +376,11 @@ module.exports = {
   handleOpenRegistriesCard,
   handleOpenLookupCard,
   handleOpenMailingAddressCard,
-  summarizeMailScans_,
-  summarizeScansViaGemini_,
-  getSummaryCache_,
-  setSummaryCache_,
-  buildMailSummaryCard_,
-  handleSummarizeMailClick,
-  handleBackToDigest,
+  handleBulkOptOutClick,
+  handleBulkBackToDigest,
+  runBulkOptOut_,
+  processBulkPiece_,
+  buildBulkOptOutResultCard_,
+  getBulkProcessed_,
+  setBulkProcessed_,
 };
