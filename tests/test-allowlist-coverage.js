@@ -73,7 +73,7 @@ check('Gemini lookup URL is covered by the urlFetchWhitelist',
 
 check('openLinkUrlPrefixes covers the Giant opt-out page',
   covers(linkList, 'https://giantfoodstores.com/privacy-center'));
-check('openLinkUrlPrefixes covers the Ambler Ambulance site',
+check('openLinkUrlPrefixes covers the Springfield Ambulance site',
   covers(linkList, 'https://amblerambulance.org/'));
 
 // No hardcoded company directory any more (AI-only, Dec 25): nothing

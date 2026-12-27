@@ -18,7 +18,7 @@ const PROP_KEYS = {
   USER_NAME: 'DU_USER_NAME',
   USER_ADDRESS: 'DU_USER_ADDRESS',
   // Optional email lookup: the user's own Gemini API key (BYOK). Never
-  // hard-code a key in this file; the user's test key must not be used here.
+  // hard-code a key in this file — not even a personal test key.
   LOOKUP_API_KEY: 'DU_LOOKUP_API_KEY',
   LOOKUP_CACHE_PREFIX: 'DU_LOOKUP_'
 };
@@ -404,8 +404,8 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
   // Packages section. The digest puts everything package-shaped after
   // the mail section (<!-- END MAIL SECTION --><!-- START PACKAGES
   // SECTION --><div id="packages-section">), so the mail parse stops
-  // there: a package shipper's "FROM:" line (e.g. "FROM: POSTAL
-  // UNIFORMS DIRECT / GALLS" in the Oct 1, 2026 digest, which has 0
+  // there: a package shipper's "FROM:" line (e.g. "FROM: ACME
+  // UNIFORMS / SUPPLY CO" in the Oct 1, 2026 digest, which has 0
   // mailpieces) must not become a mailpiece. The tracking-number guard
   // below stays as a second line of defence for any FROM-like text
   // that slips through (e.g. an outbound block outside the packages
@@ -1056,7 +1056,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
  * those two parts. The P.O. Box is preferred because the recipient's
  * street address can appear on the same scan. Candidates are tried in
  * reading order — the return address sits at the top of the envelope —
- * and a street number may be spelled out ("One CVS Drive"). A candidate
+ * and a street number may be spelled out ("One Main Street"). A candidate
  * that is the user's own saved address is skipped: the return address
  * is the sender's, never the recipient's. When nothing else is found
  * the answer is '' rather than the user's own address. Falls back to the
@@ -1064,7 +1064,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
  * recognized suffix.
  *
  * @param {string} text OCR text from one envelope scan.
- * @return {string} "P.O. Box 85149, Richmond, VA 23295-0001" style
+ * @return {string} "P.O. Box 12345, Rivertown, OH 43001" style
  *     address, or '' when no address parts are found.
  */
 function extractReturnAddressFromOcrText_(text) {
@@ -1072,7 +1072,7 @@ function extractReturnAddressFromOcrText_(text) {
   var own = ownAddressParts_();
   // Every address-shaped anchor in the text: P.O. Boxes first, then
   // street addresses, each in reading order — including a street whose
-  // number is spelled out ("One CVS Drive" has no leading digit, so the
+  // number is spelled out ("One Main Street" has no leading digit, so the
   // old first-match street pattern skipped the return address entirely
   // and fell through to the recipient's address). A P.O. Box is
   // preferred because the recipient's street address can appear on the
@@ -1143,7 +1143,7 @@ function isOwnAddress_(candidate, own) {
  * Returns the Gemini API key for email lookup: the user's own key from User
  * Properties first (BYOK), falling back to a production key in Script
  * Properties if one is ever set. Never returns a hard-coded key, and never
- * uses the user's test key.
+ * uses a personal test key.
  *
  * @return {string}
  */
@@ -1311,9 +1311,9 @@ function usableLookupUrl_(url, groundedUrls) {
  * and the card still labels it "Found by search, not checked".
  *
  * Several companies can share a name — the first version of this prompt
- * asked for "Saber" and got info@thesabercompany.com, a different
- * company (The Saber Company, Netherlands) instead of Saber Healthcare
- * Group (saberhealth.com). So the prompt makes the return address the
+ * asked for "Acme" and got info@acme-trading.example, a different
+ * company (Acme Trading, Netherlands) instead of Acme Health Group
+ * (acmehealth.example). So the prompt makes the return address the
  * disambiguator, the way Google's Web Guide and AI Overview do: it
  * searches the name together with the mailing address, identifies the
  * company's official website first, and never returns an email from a
@@ -1399,12 +1399,12 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
  * email when the opt-out-framed first pass found nothing at all. The
  * first pass asks about stopping physical mail, so its search looks at
  * opt-out pages — and can miss a plain published address like
- * questions@wvpl.org on a library's terms page. This pass asks only for
+ * contact@example.org on a library's terms page. This pass asks only for
  * the general contact email, so its search looks at the contact, terms,
  * and about pages instead — and, when the company's own site publishes
  * no email at all, at a reputable third-party page that publishes one,
- * such as the Better Business Bureau profile (Capital One's
- * complaints@capitalone.com lives on BBB, not on capitalone.com).
+ * such as the Better Business Bureau profile (a bank's complaints
+ * contact lives on BBB, not on the bank's own site).
  * Same "Found by search, not checked" label and source-URL gate as
  * the first pass. Same disambiguation as the first pass too: several
  * companies can share a name, so the return address — passed in here,
@@ -1593,7 +1593,7 @@ const NON_NAME_LINES_ = [
  * two lines ("COMMUNITY AMBULANCE" / "ASSOCIATION OF AMBLER"). The
  * return address block is the sender's address, so the lines above it
  * are the sender's name as printed — e.g. "MAIL PROCESSING CENTER"
- * above "PO Box 600, Oaks, PA 19456-0600". Department, attention,
+ * above "PO Box 600, Rivertown, OH 43001". Department, attention,
  * mail-code, and street lines between the name and the address are
  * skipped, as are postage/handling print, code and date lines, and the
  * recipient's own name. Returns '' when no such lines exist, so the
@@ -1937,7 +1937,7 @@ function buildDigestCard_(digestData, messageMeta) {
   // A real envelope scan is never dropped as a house ad, even when it
   // is from USPS itself: a First-Class letter from the Postmaster is
   // mail addressed to him, not a promo. (Nov 13, 2026: the digest's one
-  // real piece was a First-Class letter from the Ambler Postmaster, and
+  // real piece was a First-Class letter from the local Postmaster, and
   // the auto-identify named it "United States Postal Service" — the old
   // filter dropped it and the card read "0 mailpieces".) A house sender
   // is dropped only when the piece is ad art, i.e. not a real scan.
@@ -2709,8 +2709,8 @@ function handleCreateOptOutDraft(e) {
  * number, if there is one) on the second, city/state/ZIP on the third.
  * The saved address is one free-text field, so it is split on commas or
  * newlines: "123 Main St APT 4, Springfield, IL 62701" becomes
- * three lines. The state and ZIP are often separate parts ("Ambler",
- * "PA", "62701") — those join into one city line instead of leaving
+ * three lines. The state and ZIP are often separate parts ("Springfield",
+ * "IL", "62701") — those join into one city line instead of leaving
  * the state and ZIP on a line of their own. An address with no
  * separators is left on one line rather than guessed apart.
  *

@@ -20,7 +20,7 @@ const MPC_OCR = [
   'ADDRESSEE:',
   'ALEX T MORGAN',
   '123 MAIN ST APT 4',
-  'SPRINGFIELD IL 62701',
+  'SPRINGFIELD IL 62701-1234',
   'PRESORTED',
   'FIRST-CLASS MAIL',
   'U.S. POSTAGE PAID',
@@ -29,7 +29,7 @@ const MPC_OCR = [
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701-1234');
 stubs.fakeMessage = {
   getAttachments: () => [
     { getName: () => '1010216764-036.jpg', copyBlob: () => ({}) },
@@ -50,14 +50,14 @@ check('fallback names the Mail Processing Center',
 check('fallback reads a two-line organization name',
   h.senderNameFromReturnAddress_([
     'COMMUNITY AMBULANCE',
-    'ASSOCIATION OF AMBLER',
+    'ASSOCIATION OF SPRINGFIELD',
     '1414 E. BUTLER PIKE - PO BOX 119',
     'SPRINGFIELD, IL 62701',
-  ].join('\n')) === 'Community Ambulance Association of Ambler');
+  ].join('\n')) === 'Community Ambulance Association of Springfield');
 
 // Small words stay lowercase inside a name.
 check('title case keeps small words lowercase',
-  h.toTitleCase_('ASSOCIATION OF AMBLER') === 'Association of Ambler');
+  h.toTitleCase_('ASSOCIATION OF SPRINGFIELD') === 'Association of Springfield');
 check('title case of the processing center',
   h.toTitleCase_('MAIL PROCESSING CENTER') === 'Mail Processing Center');
 

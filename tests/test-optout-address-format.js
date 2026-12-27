@@ -46,14 +46,14 @@ check('state and ZIP as separate comma parts join into one city line', () => {
     h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4\nSpringfield\nIL\n62701'),
     'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
   assert.strictEqual(
-    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701-4343'),
-    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL, 62701-1234'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701-1234');
 });
 
 check('ZIP+4 stays on the city line', () => {
   assert.strictEqual(
-    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL 62701'),
-    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+    h.formatMailingAddress_('Alex Morgan', '123 Main St APT 4, Springfield, IL 62701-1234'),
+    'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701-1234');
 });
 
 check('single-part address with no separators is left on one line', () => {

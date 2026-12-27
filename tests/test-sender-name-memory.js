@@ -30,7 +30,7 @@ const CLIPPED_OCR = [
   'Temp - Return Service Requested',
   'ADDRESSEE',
   'ALEX T MORGAN',
-  '123 MAIN ST APT 4 SPRINGFIELD IL 62701',
+  '123 MAIN ST APT 4 SPRINGFIELD IL 62701-1234',
   'PRESORTED FIRST-CLASS MAIL U.S. POSTAGE PAID',
   'DPCH',
   'FIRST-CLASS',
@@ -48,7 +48,7 @@ const FULL_OCR = [
   'ADDRESSEE:',
   'ALEX T MORGAN',
   '123 MAIN ST APT 4',
-  'SPRINGFIELD IL 62701',
+  'SPRINGFIELD IL 62701-1234',
   'PRESORTED',
   'FIRST-CLASS MAIL',
   'U.S. POSTAGE PAID',
@@ -57,7 +57,7 @@ const FULL_OCR = [
 
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
-stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
+stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701-1234');
 stubs.fakeMessage = {
   getAttachments: () => [
     { getName: () => '1009067607-036.jpg', copyBlob: () => ({}) },

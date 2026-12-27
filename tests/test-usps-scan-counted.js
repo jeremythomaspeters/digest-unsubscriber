@@ -1,6 +1,6 @@
 // A real envelope scan from USPS itself is a mailpiece, not a house
 // ad: the Nov 13, 2026 digest's one real piece was a First-Class
-// letter from the Ambler Postmaster (Permit No. G-10), addressed to
+// letter from the Springfield Postmaster (Permit No. G-10), addressed to
 // the user by name. The auto-identify named it "United States Postal
 // Service", the old house-sender filter dropped it, and the card read
 // "0 mailpieces". The house filter now drops a USPS sender only when
@@ -35,8 +35,8 @@ function digestCard(pieces, messageId) {
 // The live Nov 13 path: the sample digest's unnamed scan, once the
 // auto-identify has named it United States Postal Service.
 stubs.userCache._store.set('DU_OCR_msg-usps-1_778899001122-058.jpg', JSON.stringify({
-  text: 'UNITED STATES POSTAL SERVICE\nPOSTMASTER/MANAGER\n200 W BUTLER AVE\nAMBLER PA 19002-9998\nFirst-Class Mail\nALEX T MORGAN\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701',
-  returnAddress: '200 W Butler Ave, Ambler, PA 19002-9998',
+  text: 'UNITED STATES POSTAL SERVICE\nPOSTMASTER/MANAGER\n200 W BUTLER AVE\nSPRINGFIELD IL 62701-9998\nFirst-Class Mail\nALEX T MORGAN\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701-1234',
+  returnAddress: '200 W Butler Ave, Springfield, IL 62701-9998',
   matchedSender: 'United States Postal Service',
   isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [],
 }));
