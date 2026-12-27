@@ -41,6 +41,8 @@ function makeWidget(kind) {
   w.setWrapText = chain((b) => { w.wrapText = b; });
   w.setTextButtonStyle = chain((s) => { w.style = s; });
   w.setOnClickAction = chain((a) => { w.onClickAction = a; });
+  w.setType = chain((t) => { w.type = t; });
+  w.addItem = chain((text, value, selected) => { (w.items = w.items || []).push({ text: text, value: value, selected: !!selected }); });
   w.setComposeAction = chain((a, t) => { w.composeAction = a; w.composeType = t; });
   w.setOpenLink = chain((l) => { w.openLink = l; });
   w.setImageUrl = chain((u) => { w.imageUrl = u; });
@@ -87,6 +89,7 @@ global.CardService = {
   newCardSection: () => makeSection(),
   newTextParagraph: () => makeWidget('textParagraph'),
   newTextInput: () => makeWidget('textInput'),
+  newSelectionInput: () => makeWidget('selectionInput'),
   newTextButton: () => makeWidget('textButton'),
   newButtonSet: () => makeWidget('buttonSet'),
   newDecoratedText: () => makeWidget('decoratedText'),
@@ -118,6 +121,7 @@ global.CardService = {
     return r;
   },
   TextButtonStyle: { FILLED: 'FILLED' },
+  SelectionInputType: { CHECK_BOX: 'CHECK_BOX', RADIO_BUTTON: 'RADIO_BUTTON', DROPDOWN: 'DROPDOWN' },
   ComposedEmailType: { STANDALONE_DRAFT: 'STANDALONE_DRAFT' },
 };
 
@@ -278,7 +282,7 @@ function allWidgets(card) {
 }
 function allText(card) {
   return allWidgets(card)
-    .map((w) => [w.text, w.title, w.topLabel, w.header].filter(Boolean).join(' '))
+    .map((w) => [w.text, w.title, w.topLabel, w.header, (w.items || []).map((i) => i.text).join(' ')].filter(Boolean).join(' '))
     .join('\n');
 }
 function findButton(card, fnName) {
@@ -378,6 +382,10 @@ module.exports = {
   handleOpenMailingAddressCard,
   handleBulkOptOutClick,
   handleBulkBackToDigest,
+  bulkRunTitle_,
+  normalizeSelectedScans_,
+  parseSelectedFilenamesParam_,
+  handleSelectedOptOutClick,
   runBulkOptOut_,
   processBulkPiece_,
   buildBulkOptOutResultCard_,
