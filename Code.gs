@@ -979,15 +979,15 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
     // cache.
-    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender))) {
-      var hadBadName = isShortTokenName_(cached.matchedSender);
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender))) {
+      var hadBadName = isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender);
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameByAddress_(cached.returnAddress);
       if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
       // Re-cache when the name changed, including when a bad cached
-      // name ("CPL") was cleared — otherwise the stale name shows
-      // until the 6-hour cache expires.
+      // name ("CPL", or a headline read as the name) was cleared —
+      // otherwise the stale name shows until the 6-hour cache expires.
       if (cached.matchedSender || hadBadName) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
@@ -1578,6 +1578,18 @@ function isShortTokenName_(name) {
   return clean.length > 0 && clean.length <= 3 && clean.indexOf(' ') === -1;
 }
 
+// A headline is not a name: a line with more than eight words or
+// more than sixty characters is a sentence from the envelope's
+// printed ad, not the sender's name. Real sender names are short —
+// three to seven words ("Pennsylvania Democratic Party" is three,
+// "The Humane Society of the United States" is seven). The same
+// limit applies to a joined two-line name.
+function isOverlongName_(name) {
+  var clean = normalizeWhitespace_(name || '');
+  if (!clean) return false;
+  return clean.length > 60 || clean.split(/\s+/).length > 8;
+}
+
 // Envelope print that is never the sender's name, even when it sits
 // above the return address: postage and handling lines.
 const NON_NAME_LINES_ = [
@@ -1596,8 +1608,11 @@ const NON_NAME_LINES_ = [
  * above "PO Box 600, Rivertown, OH 43001". Department, attention,
  * mail-code, and street lines between the name and the address are
  * skipped, as are postage/handling print, code and date lines, and the
- * recipient's own name. Returns '' when no such lines exist, so the
- * card keeps asking the user for the name instead of showing a guess.
+ * recipient's own name. A line longer than eight words or sixty
+ * characters is a headline sentence, not a name line, and ends the
+ * walk — and a joined name over that length is rejected too. Returns
+ * '' when no such lines exist, so the card keeps asking the user for
+ * the name instead of showing a guess.
  * Needs no API key: it reads the envelope text directly.
  *
  * @param {string} ocrText
@@ -1636,11 +1651,14 @@ function senderNameFromReturnAddress_(ocrText) {
       if (NON_NAME_LINES_[j].test(line)) { isPrint = true; break; }
     }
     if (isPrint) break;
+    // A headline sentence above the name is not a second name line:
+    // it ends the name block instead of joining the name.
+    if (isOverlongName_(line)) break;
     collected.unshift(line);
   }
   if (!collected.length) return '';
   var name = toTitleCase_(collected.join(' '));
-  return isShortTokenName_(name) ? '' : name;
+  return (isShortTokenName_(name) || isOverlongName_(name)) ? '' : name;
 }
 
 // "MAIL PROCESSING CENTER" -> "Mail Processing Center". OCR text is
