@@ -379,9 +379,10 @@ function looksLikeTrackingNumber_(text) {
  * - Separate real envelope scans from ads by filename:
  *   KEEP `<serial>-0NN.jpg` (real scan, e.g. -066, -067, -058, -068; never key on -068);
  *   DROP `mailer-<campaignid>.jpg` and `content-<campaignid>.jpg` (advertiser art).
- * - Junk flag: badge JUNK if addressed to "or Current Resident" or indicia says "PRST STD"
- *   or a nonprofit indicia ("Non Profit Org" / "Non-Profit" — nonprofit mail is a
- *   subclass of Marketing Mail), and do NOT flag "Presorted First-Class".
+ * - Mail-class label: "USPS Marketing Mail" if the indicia says "PRST STD",
+ *   "Nonprofit" for a nonprofit indicia ("Non Profit Org" / "Non-Profit" —
+ *   nonprofit mail is a subclass of Marketing Mail); addressing to
+ *   "or Current Resident" adds no label. Do NOT flag "Presorted First-Class".
  *
  * @param {string} html
  * @param {Object=} attachmentMap Optional map keyed by lowercase filename.
@@ -755,12 +756,17 @@ function extractCidToFilenameMap_(rawContent) {
 }
 
 /**
- * Detects junk indicia ("or Current Resident", "PRST STD", and nonprofit
+ * Detects mail-class indicia ("or Current Resident", "PRST STD", and nonprofit
  * indicia) while ensuring Presorted First-Class pieces are NOT flagged.
- * A nonprofit indicia ("Non Profit Org", "Non-Profit") means Marketing
- * Mail — nonprofit postage is a Marketing Mail rate — so it is junk the
- * same way PRST STD is. The match needs the ORG or the hyphenated form,
- * so a bare word "nonprofit" in prose does not flag a piece.
+ * A nonprofit indicia ("Non Profit Org", "Non-Profit") means the piece is
+ * Nonprofit mail — nonprofit postage is a Marketing Mail rate. The labels
+ * are the mail class, not a junk flag: PRST STD / PRESORTED STANDARD is
+ * "USPS Marketing Mail" (DMM 243.3.1.1, formerly Standard Mail), and a
+ * nonprofit indicia is "Nonprofit" (DMM 604.5.3.5a). The match needs the
+ * ORG or the hyphenated form, so a bare word "nonprofit" in prose does
+ * not flag a piece. "or Current Resident" is addressing, not a mail
+ * class, so it is detected but adds no label — the note about it lives
+ * on the Registries card.
  *
  * @param {string} text
  * @return {Object}
@@ -773,14 +779,11 @@ function detectJunkIndicia_(text) {
   const isPresortedFirstClass = /\b(?:PRESORTED\s+FIRST[- ]?CLASS|PRST\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
 
   const reasons = [];
-  if (isCurrentResident) {
-    reasons.push('Addressed to "or Current Resident"');
-  }
   if (isPrstStd && !isPresortedFirstClass) {
-    reasons.push('PRST STD (Bulk Marketing Mail)');
+    reasons.push('USPS Marketing Mail');
   }
   if (isNonprofit && !isPresortedFirstClass) {
-    reasons.push('Nonprofit (Marketing Mail)');
+    reasons.push('Nonprofit');
   }
 
   return {
@@ -1044,7 +1047,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     }
     if (result.matchedSender) rememberSenderByAddress_(result.returnAddress, result.matchedSender);
   }
-  // The junk-mail check runs on the OCR text too, not just the digest
+  // The mail-class check runs on the OCR text too, not just the digest
   // HTML: "or Current Resident", PRST STD, and nonprofit indicia are
   // printed on the envelope.
   var junk = detectJunkIndicia_(result.text);
@@ -2140,14 +2143,15 @@ function buildDigestCard_(digestData, messageMeta) {
         );
       }
 
-      // Junk badge & explanation
+      // Mail-class label: "USPS Marketing Mail" or "Nonprofit" (DMM
+      // 243.3.1.1 / 604.5.3.5a) as plain text — no JUNK indicator. A
+      // piece with no label reason (e.g. addressed only to "or Current
+      // Resident") shows no line at all; the note about Current
+      // Resident mail lives on the Registries card.
       if (piece.isJunk) {
-        let junkText = '<font color="#D93025"><b>JUNK</b></font> — ' +
-          escapeHtml_(piece.junkReasons.join('; ')) + '.';
-        if (piece.isCurrentResident) {
-          junkText += ' <i>Note: Mail addressed to you by name as "or Current Resident" can be opted out of through the national registries in the add-on\'s ⋮ menu, or by asking the sender directly.</i>';
-        }
-        mailSection.addWidget(CardService.newTextParagraph().setText(junkText));
+        mailSection.addWidget(CardService.newTextParagraph().setText(
+          escapeHtml_(piece.junkReasons.join('; ')) + '.'
+        ));
       }
 
       // One tap does it all: for a real envelope scan with no return
@@ -2800,7 +2804,8 @@ function addRegistriesSection_(cardBuilder) {
     CardService.newTextParagraph().setText(
       '<b>How mail opt-outs work:</b> There is no universal unsubscribe API and no federal do-not-mail registry. ' +
       'Opt-outs work through the four national registries below or by contacting each sender directly. ' +
-      'Removals typically take several weeks (catalogs up to 90 days) because mail runs are pre-printed, and mail from a company you already do business with must go to that company directly.'
+      'Removals typically take several weeks (catalogs up to 90 days) because mail runs are pre-printed, and mail from a company you already do business with must go to that company directly. ' +
+      'Mail addressed to you by name as "or Current Resident" can be opted out of through the national registries below, or by asking the sender directly.'
     )
   );
 
@@ -3186,17 +3191,6 @@ function buildSenderOptOutCard_(params) {
   // The scan OCR failed when Opt out was tapped: say so on the card,
   // with the setup advice, instead of silently opening without an address.
   addOcrErrorNote_(card, params);
-
-  if (params.isCurrentResident === 'true') {
-    card.addSection(
-      CardService.newCardSection().addWidget(
-        CardService.newTextParagraph().setText(
-          '<font color="#D93025"><b>Heads up:</b></font> This mailpiece appears to be addressed to <b>"or Current Resident"</b>. ' +
-          'Mail addressed to you by name can be opted out of through the national registries in the add-on\'s ⋮ menu, or by asking the sender directly.'
-        )
-      )
-    );
-  }
 
   const mailSection = CardService.newCardSection()
     .setHeader('Email Opt-Out');

@@ -1,4 +1,4 @@
-// Fixes 4 & 5 — the junk-mail check runs on OCR text, and OCR results
+// Fixes 4 & 5 — the mail-class check runs on OCR text, and OCR results
 // live in CacheService (6-hour expiry) instead of UserProperties
 // indefinitely. OCR runs inside the Opt out tap, so these checks drive
 // handleOptOutClick and read the opt-out card.
@@ -33,22 +33,17 @@ function optOutCard(ocrText, scanFilename) {
 }
 
 // Fix 4: "or Current Resident" and PRST STD printed on the envelope are
-// caught by the junk check on the OCR text, and the opt-out card warns
-// about the Current Resident mail.
+// caught by the mail-class check on the OCR text. The Current Resident
+// note lives on the Registries card now — the opt-out card carries no
+// heads-up about it, and the PRST STD piece is labelled USPS Marketing Mail.
 let card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773\nor Current Resident\nPRST STD');
 let text = allText(card);
-check('opt-out card warns about Current Resident mail from the OCR text', text.indexOf('or Current Resident') !== -1);
-check('opt-out card says Current Resident mail can be opted out of through the registries',
-  text.indexOf('can be opted out of through the national registries') !== -1);
-check('opt-out card names asking the sender directly as the other route',
-  text.indexOf('or by asking the sender directly') !== -1);
-check('opt-out card never says Current Resident mail cannot be opted out of',
-  text.indexOf('cannot be opted out of') === -1);
+check('opt-out card carries no Current Resident heads-up', text.indexOf('or Current Resident') === -1);
 check('opt-out card still offers the Valpak match', card.header && card.header.title === 'Opt Out: Valpak');
 
 card = optOutCard('First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nPRESORTED FIRST-CLASS', '998877665544-012.jpg');
 text = allText(card);
-check('opt-out card does not warn for Presorted First-Class', text.indexOf('or Current Resident') === -1);
+check('opt-out card shows no Current Resident note for Presorted First-Class', text.indexOf('or Current Resident') === -1);
 
 // The OCR return address carries into the opt-out flow.
 card = optOutCard('VALPAK\n8605 Largo Lakes Dr\nLargo, FL 33773');
@@ -74,21 +69,38 @@ check('cached OCR result keeps the matched sender', second.matchedSender === 'Va
 check('cached OCR result keeps the return address',
   second.returnAddress.indexOf('8605 Largo Lakes Dr') !== -1);
 
-// The digest card picks up the cached OCR junk flags too.
+// The digest card picks up the cached OCR mail-class flags too.
 stubs.userCache._store.set(cacheKey, JSON.stringify({
   text: 'JUNK MAILER\nor Current Resident\nPRST STD',
   returnAddress: '',
   matchedSender: '',
-  isJunk: true, isCurrentResident: true, isPrstStd: true, junkReasons: ['Addressed to "or Current Resident"'],
+  isJunk: true, isCurrentResident: true, isPrstStd: true, junkReasons: ['USPS Marketing Mail'],
 }));
 const digest = h.testParseDigestHtml();
 const digestCard = h.buildDigestCard_(digest, { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
-check('digest card shows the OCR-found JUNK badge',
-  allText(digestCard).indexOf('JUNK') !== -1 &&
-  allText(digestCard).indexOf('or Current Resident') !== -1);
-check('digest card says Current Resident mail can be opted out of through the registries',
-  allText(digestCard).indexOf('can be opted out of through the national registries') !== -1);
-check('digest card names asking the sender directly as the other route',
-  allText(digestCard).indexOf('or by asking the sender directly') !== -1);
+check('digest card shows the USPS Marketing Mail label from the cached OCR',
+  allText(digestCard).indexOf('USPS Marketing Mail.') !== -1 &&
+  allText(digestCard).indexOf('JUNK') === -1);
+check('digest card carries no Current Resident note',
+  allText(digestCard).indexOf('or Current Resident') === -1 &&
+  allText(digestCard).indexOf('can be opted out of through the national registries') === -1);
+
+// A piece addressed only to "or Current Resident", with no marketing
+// or nonprofit indicia, has no label reason left — it shows no label
+// line at all.
+const crOnlyDigest = {
+  counts: { mailpieces: 1 },
+  mailpieces: [{
+    senderName: 'Some Mailer', isRealScan: true, hasExplicitSender: true,
+    scanFilename: '778899001122-058.jpg', imageDataUrl: '', returnAddress: '',
+    isJunk: false, isCurrentResident: true, isPrstStd: false, isNonprofit: false, junkReasons: [],
+  }],
+};
+const crCard = h.buildDigestCard_(crOnlyDigest, { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });
+check('a Current-Resident-only piece shows no label line and no note',
+  allText(crCard).indexOf('or Current Resident') === -1 &&
+  allText(crCard).indexOf('USPS Marketing Mail') === -1 &&
+  allText(crCard).indexOf('Nonprofit') === -1 &&
+  allText(crCard).indexOf('JUNK') === -1);
 
 finish('fixes 4 & 5 (OCR junk check, OCR cache)');

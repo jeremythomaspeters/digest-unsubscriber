@@ -69,6 +69,9 @@ check('registries menu carries the combined How mail opt-outs work text',
     w.text.indexOf('several weeks (catalogs up to 90 days)') !== -1 &&
     w.text.indexOf('mail runs are pre-printed') !== -1 &&
     w.text.indexOf('must go to that company directly') !== -1));
+check('registries intro carries the Current Resident note',
+  regSec.widgets.some((w) => w.kind === 'textParagraph' &&
+    w.text.indexOf('Mail addressed to you by name as "or Current Resident" can be opted out of through the national registries below, or by asking the sender directly.') !== -1));
 const regText = regSec.widgets.map((w) => w.text || '').join(' ');
 check('the 90-day timing is stated only once on the card',
   (regText.match(/up to 90 days/g) || []).length === 1);
