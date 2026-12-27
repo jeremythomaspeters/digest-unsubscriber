@@ -29,7 +29,7 @@ check('no info: button opens the edit form',
   allWidgets(noInfoCard).some((w) => w.kind === 'textButton' && w.text === 'Set Name & Address' &&
     w.onClickAction && w.onClickAction.functionName === 'handleOpenEditProfile'));
 
-// Saved info: the menu card shows it in the three-line form.
+// Saved info: the menu card shows it in the standard three-line form.
 stubs.userProps.setProperty('DU_USER_NAME', 'Alex Morgan');
 stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, IL 62701');
 const savedCard = h.buildMailingAddressCard_();
@@ -38,7 +38,7 @@ stubs.userProps.deleteProperty('DU_USER_ADDRESS');
 const savedWidget = allWidgets(savedCard).find((w) => w.topLabel && w.topLabel.indexOf('Saved Mailing Info') === 0);
 check('saved info shown on the menu card', !!savedWidget);
 check('saved info is the three-line form',
-  savedWidget && savedWidget.text === 'Alex Morgan\n123 Main St APT 4\nSpringfield, IL 62701');
+  savedWidget && savedWidget.text === 'ALEX MORGAN\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701');
 check('saved info: Edit Name & Address button present',
   allWidgets(savedCard).some((w) => w.kind === 'textButton' && w.text === 'Edit Name & Address'));
 

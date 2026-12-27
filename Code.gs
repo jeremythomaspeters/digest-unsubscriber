@@ -2278,7 +2278,8 @@ function buildAddressFormCard_(params) {
     .addWidget(
       CardService.newTextInput()
         .setFieldName('apartment')
-        .setTitle('Apartment')
+        .setTitle('Secondary Unit Designator')
+        .setHint('e.g. APT 4, STE 200, UNIT 5')
         .setValue(addressParts.apartment)
     )
     .addWidget(
@@ -2922,24 +2923,35 @@ function splitMailingAddress_(address) {
   const out = { street: '', apartment: '', city: '', state: '', zip: '' };
   const raw = String(address || '').trim();
   if (!raw) return out;
-  let parts = raw.split(/[\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-  if (parts.length === 1) parts = parts[0].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  // Newlines and commas both separate parts: "123 Main St APT 4
+  // Springfield, IL 62701" on two lines is the same three parts as
+  // the comma form.
+  let parts = raw.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
   if (!parts.length) return out;
-  // Street part first, with the apartment tail split off it.
+  // Street part first, with the secondary unit tail split off it —
+  // the whole tail ("APT 4", "STE 200", "# 4"), designator and
+  // number together, since the box holds the designator now.
   const streetPart = parts[0];
-  const aptMatch = streetPart.match(/^(.*?)\s+(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*([A-Za-z0-9-]+)\s*$/i);
+  const aptMatch = streetPart.match(new RegExp('^(.*?)\\s+((?:' + USPS_SECONDARY_DESIGNATOR_PATTERN_ + '|#)\\.?\\s*[A-Za-z0-9-]*)\\s*$', 'i'));
   if (aptMatch) {
-    out.street = aptMatch[1].trim();
-    out.apartment = aptMatch[2].trim();
+    // The tail is not a unit when its value is a street suffix
+    // ("123 Apartment Rd" is a street named Apartment, not a unit).
+    const tailValue = aptMatch[2].replace(/^(?:[A-Za-z]+|#)\.?\s*/, '').toUpperCase();
+    if (!USPS_STREET_SUFFIXES_[tailValue]) {
+      out.street = aptMatch[1].trim();
+      out.apartment = aptMatch[2].trim();
+    } else {
+      out.street = streetPart;
+    }
   } else {
     out.street = streetPart;
   }
   let rest = parts.slice(1);
-  // An apartment as its own comma part ("123 Main St, APT 4, ...").
+  // A secondary unit as its own comma part ("123 Main St, APT 4, ...").
   if (rest.length) {
-    const aptPart = rest[0].match(/^(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*([A-Za-z0-9-]+)$/i);
+    const aptPart = rest[0].match(new RegExp('^(?:' + USPS_SECONDARY_DESIGNATOR_PATTERN_ + '|#)\\.?\\s*[A-Za-z0-9-]*$', 'i'));
     if (aptPart && !out.apartment) {
-      out.apartment = aptPart[1];
+      out.apartment = rest[0].trim();
       rest = rest.slice(1);
     }
   }
@@ -2964,13 +2976,14 @@ function splitMailingAddress_(address) {
 /**
  * Joins the profile form's address parts back into the single stored
  * address: "123 Main St APT 4, Springfield, IL 62701". The
- * apartment is stored with its "APT" prefix; a prefix typed into the
- * box is stripped first so it never doubles up.
+ * secondary unit keeps its designator, standardized (C2: "Apartment
+ * 4" -> "APT 4", "Ste 200" -> "STE 200"); a bare number is an
+ * apartment and becomes "APT 4".
  */
 function joinMailingAddress_(street, apartment, city, state, zip) {
   const cleanStreet = normalizeWhitespace_(street || '');
-  const apt = normalizeWhitespace_(apartment || '').replace(/^(?:APT\.?|APARTMENT|UNIT|STE\.?|SUITE|#)\s*/i, '');
-  const streetPart = apt ? cleanStreet + ' APT ' + apt : cleanStreet;
+  const unit = standardizeSecondaryUnit_(apartment);
+  const streetPart = unit ? cleanStreet + ' ' + unit : cleanStreet;
   const cityPart = normalizeWhitespace_(city || '');
   const stateZip = [normalizeWhitespace_(state || '').toUpperCase(), normalizeWhitespace_(zip || '')].filter(Boolean).join(' ');
   return [streetPart, cityPart, stateZip].filter(Boolean).join(', ');
@@ -3009,50 +3022,375 @@ function readProfileFormInput_(formInput) {
   return { name: name, address: address, complete: Boolean(name && address) };
 }
 
+// USPS Publication 28, Appendix C1: standard street suffix
+// abbreviations (pe.usps.com/text/pub28/28apc_002.htm). Keys are the
+// primary suffix and its commonly used forms; values are the Postal
+// Service standard abbreviation. Only the LAST word of a street is
+// ever a suffix — "Valley" in "Cedar Creek Rd" is the street's
+// name and stays "VALLEY", while "Rd" becomes "RD".
+var USPS_STREET_SUFFIXES_ = {
+  ALLEE: 'ALY', ALLEY: 'ALY', ALLY: 'ALY', ALY: 'ALY',
+  ANEX: 'ANX', ANNEX: 'ANX', ANNX: 'ANX', ANX: 'ANX',
+  ARC: 'ARC', ARCADE: 'ARC',
+  AV: 'AVE', AVE: 'AVE', AVEN: 'AVE', AVENU: 'AVE', AVENUE: 'AVE', AVN: 'AVE', AVNUE: 'AVE',
+  BAYOO: 'BYU', BAYOU: 'BYU',
+  BCH: 'BCH', BEACH: 'BCH',
+  BEND: 'BND', BND: 'BND',
+  BLF: 'BLF', BLUF: 'BLF', BLUFF: 'BLF',
+  BLUFFS: 'BLFS',
+  BOT: 'BTM', BTM: 'BTM', BOTTM: 'BTM', BOTTOM: 'BTM',
+  BLVD: 'BLVD', BOUL: 'BLVD', BOULEVARD: 'BLVD', BOULV: 'BLVD',
+  BR: 'BR', BRNCH: 'BR', BRANCH: 'BR',
+  BRDGE: 'BRG', BRG: 'BRG', BRIDGE: 'BRG',
+  BRK: 'BRK', BROOK: 'BRK',
+  BROOKS: 'BRKS',
+  BURG: 'BG',
+  BURGS: 'BGS',
+  BYP: 'BYP', BYPA: 'BYP', BYPAS: 'BYP', BYPASS: 'BYP', BYPS: 'BYP',
+  CAMP: 'CP', CP: 'CP', CMP: 'CP',
+  CANYN: 'CYN', CANYON: 'CYN', CNYN: 'CYN',
+  CAPE: 'CPE', CPE: 'CPE',
+  CAUSEWAY: 'CSWY', CAUSWA: 'CSWY', CSWY: 'CSWY',
+  CEN: 'CTR', CENT: 'CTR', CENTER: 'CTR', CENTR: 'CTR', CENTRE: 'CTR', CNTER: 'CTR', CNTR: 'CTR', CTR: 'CTR',
+  CENTERS: 'CTRS',
+  CIR: 'CIR', CIRC: 'CIR', CIRCL: 'CIR', CIRCLE: 'CIR', CRCL: 'CIR', CRCLE: 'CIR',
+  CIRCLES: 'CIRS',
+  CLF: 'CLF', CLIFF: 'CLF',
+  CLFS: 'CLFS', CLIFFS: 'CLFS',
+  CLB: 'CLB', CLUB: 'CLB',
+  COMMON: 'CMN',
+  COMMONS: 'CMNS',
+  COR: 'COR', CORNER: 'COR',
+  CORNERS: 'CORS', CORS: 'CORS',
+  COURSE: 'CRSE', CRSE: 'CRSE',
+  COURT: 'CT', CT: 'CT',
+  COURTS: 'CTS', CTS: 'CTS',
+  COVE: 'CV', CV: 'CV',
+  COVES: 'CVS', CVS: 'CVS',
+  CREEK: 'CRK', CRK: 'CRK',
+  CRESCENT: 'CRES', CRES: 'CRES', CRSENT: 'CRES', CRSNT: 'CRES',
+  CREST: 'CRST',
+  CROSSING: 'XING', CRSSNG: 'XING', XING: 'XING',
+  CROSSROAD: 'XRD',
+  CROSSROADS: 'XRDS',
+  CURVE: 'CURV',
+  DALE: 'DL', DL: 'DL',
+  DAM: 'DM', DM: 'DM',
+  DIV: 'DV', DIVIDE: 'DV', DV: 'DV', DVD: 'DV',
+  DR: 'DR', DRIV: 'DR', DRIVE: 'DR', DRV: 'DR',
+  DRIVES: 'DRS',
+  EST: 'EST', ESTATE: 'EST',
+  ESTATES: 'ESTS', ESTS: 'ESTS',
+  EXP: 'EXPY', EXPR: 'EXPY', EXPRESS: 'EXPY', EXPRESSWAY: 'EXPY', EXPW: 'EXPY', EXPY: 'EXPY',
+  EXT: 'EXT', EXTENSION: 'EXT', EXTN: 'EXT', EXTNSN: 'EXT',
+  EXTS: 'EXTS',
+  FALL: 'FALL',
+  FALLS: 'FLS', FLS: 'FLS',
+  FERRY: 'FRY', FRRY: 'FRY', FRY: 'FRY',
+  FIELD: 'FLD', FLD: 'FLD',
+  FIELDS: 'FLDS', FLDS: 'FLDS',
+  FLAT: 'FLT', FLT: 'FLT',
+  FLATS: 'FLTS', FLTS: 'FLTS',
+  FORD: 'FRD', FRD: 'FRD',
+  FORDS: 'FRDS',
+  FOREST: 'FRST', FRST: 'FRST',
+  FORGES: 'FRGS',
+  FORG: 'FRG', FORGE: 'FRG', FRG: 'FRG',
+  FORK: 'FRK', FRK: 'FRK',
+  FORKS: 'FRKS', FRKS: 'FRKS',
+  FORT: 'FT', FRT: 'FT', FT: 'FT',
+  FREEWAY: 'FWY', FREEWY: 'FWY', FRWAY: 'FWY', FRWY: 'FWY', FWY: 'FWY',
+  GARDEN: 'GDN', GARDN: 'GDN', GRDEN: 'GDN', GRDN: 'GDN',
+  GARDENS: 'GDNS', GDNS: 'GDNS', GRDNS: 'GDNS',
+  GATEWAY: 'GTWY', GATEWY: 'GTWY', GATWAY: 'GTWY', GTWAY: 'GTWY', GTWY: 'GTWY',
+  GLEN: 'GLN', GLN: 'GLN',
+  GLENS: 'GLNS',
+  GREEN: 'GRN', GRN: 'GRN',
+  GREENS: 'GRNS',
+  GROV: 'GRV', GROVE: 'GRV', GRV: 'GRV',
+  GROVES: 'GRVS',
+  HARB: 'HBR', HARBOR: 'HBR', HARBR: 'HBR', HBR: 'HBR', HRBOR: 'HBR',
+  HARBORS: 'HBRS',
+  HAVEN: 'HVN', HVN: 'HVN',
+  HT: 'HTS', HEIGHTS: 'HTS', HTS: 'HTS',
+  HIGHWAY: 'HWY', HIGHWY: 'HWY', HIWAY: 'HWY', HIWY: 'HWY', HWAY: 'HWY', HWY: 'HWY',
+  HILL: 'HL', HL: 'HL',
+  HILLS: 'HLS', HLS: 'HLS',
+  HLLW: 'HOLW', HOLLOW: 'HOLW', HOLW: 'HOLW',
+  HOLLOWS: 'HOLWS', HOLWS: 'HOLWS',
+  INLT: 'INLT',
+  IS: 'IS', ISLAND: 'IS', ISLND: 'IS',
+  ISLANDS: 'ISS', ISLNDS: 'ISS', ISS: 'ISS',
+  ISLE: 'ISLE',
+  JCT: 'JCT', JCTION: 'JCT', JCTN: 'JCT', JUNCTION: 'JCT', JUNCTN: 'JCT', JUNCTON: 'JCT',
+  JCTNS: 'JCTS', JCTS: 'JCTS', JUNCTIONS: 'JCTS',
+  KEY: 'KY', KY: 'KY',
+  KEYS: 'KYS', KYS: 'KYS',
+  KNL: 'KNL', KNOL: 'KNL', KNOLL: 'KNL',
+  KNLS: 'KNLS', KNOLLS: 'KNLS',
+  LK: 'LK', LAKE: 'LK',
+  LKS: 'LKS', LAKES: 'LKS',
+  LAND: 'LAND',
+  LANDING: 'LNDG', LNDG: 'LNDG', LNDNG: 'LNDG',
+  LANE: 'LN', LN: 'LN',
+  LGT: 'LGT', LIGHT: 'LGT',
+  LIGHTS: 'LGTS',
+  LF: 'LF', LOAF: 'LF',
+  LCK: 'LCK', LOCK: 'LCK',
+  LCKS: 'LCKS', LOCKS: 'LCKS',
+  LDG: 'LDG', LDGE: 'LDG', LODG: 'LDG', LODGE: 'LDG',
+  LOOP: 'LOOP',
+  MALL: 'MALL',
+  MNR: 'MNR', MANOR: 'MNR',
+  MANORS: 'MNRS', MNRS: 'MNRS',
+  MEADOW: 'MDW', MDW: 'MDW',
+  MEADOWS: 'MDWS', MDWS: 'MDWS', MEDOWS: 'MDWS',
+  MEWS: 'MEWS',
+  MILL: 'ML',
+  MILLS: 'MLS',
+  MISSN: 'MSN', MSSN: 'MSN',
+  MOTORWAY: 'MTWY',
+  MNT: 'MT', MT: 'MT', MOUNT: 'MT',
+  MNTAIN: 'MTN', MNTN: 'MTN', MOUNTAIN: 'MTN', MOUNTIN: 'MTN', MTIN: 'MTN', MTN: 'MTN',
+  MNTNS: 'MTNS', MOUNTAINS: 'MTNS',
+  NCK: 'NCK', NECK: 'NCK',
+  ORCH: 'ORCH', ORCHARD: 'ORCH', ORCHRD: 'ORCH',
+  OVAL: 'OVAL', OVL: 'OVAL',
+  OVERPASS: 'OPAS',
+  PARK: 'PARK', PRK: 'PARK',
+  PARKS: 'PARK',
+  PARKWAY: 'PKWY', PARKWY: 'PKWY', PKWAY: 'PKWY', PKWY: 'PKWY', PKY: 'PKWY',
+  PARKWAYS: 'PKWY', PKWYS: 'PKWY',
+  PASS: 'PASS',
+  PASSAGE: 'PSGE',
+  PATH: 'PATH',
+  PIKE: 'PIKE',
+  PINE: 'PNE',
+  PINES: 'PNES', PNES: 'PNES',
+  PL: 'PL',
+  PLAIN: 'PLN', PLN: 'PLN',
+  PLAINS: 'PLNS', PLNS: 'PLNS',
+  PLAZA: 'PLZ', PLZ: 'PLZ', PLZA: 'PLZ',
+  POINT: 'PT', PT: 'PT',
+  POINTS: 'PTS', PTS: 'PTS',
+  PORT: 'PRT', PRT: 'PRT',
+  PORTS: 'PRTS', PRTS: 'PRTS',
+  PR: 'PR', PRAIRIE: 'PR', PRR: 'PR',
+  RAD: 'RADL', RADIAL: 'RADL', RADIEL: 'RADL', RADL: 'RADL',
+  RAMP: 'RAMP',
+  RANCH: 'RNCH', RNCH: 'RNCH',
+  RANCHES: 'RNCHS', RNCHS: 'RNCHS',
+  RAPID: 'RPD', RPD: 'RPD',
+  RAPIDS: 'RPDS', RPDS: 'RPDS',
+  REST: 'RST', RST: 'RST',
+  RDG: 'RDG', RDGE: 'RDG', RIDGE: 'RDG',
+  RDGS: 'RDGS', RIDGES: 'RDGS',
+  RIV: 'RIV', RIVER: 'RIV', RVR: 'RIV', RIVR: 'RIV',
+  RD: 'RD', ROAD: 'RD',
+  ROADS: 'RDS', RDS: 'RDS',
+  ROUTE: 'RTE',
+  ROW: 'ROW',
+  RUE: 'RUE',
+  RUN: 'RUN',
+  SHL: 'SHL', SHOAL: 'SHL',
+  SHLS: 'SHLS', SHOALS: 'SHLS',
+  SHOAR: 'SHR', SHORE: 'SHR', SHR: 'SHR',
+  SHOARS: 'SHRS', SHORES: 'SHRS', SHRS: 'SHRS',
+  SKYWAY: 'SKWY',
+  SPG: 'SPG', SPNG: 'SPG', SPRING: 'SPG', SPRNG: 'SPG',
+  SPGS: 'SPGS', SPNGS: 'SPGS', SPRINGS: 'SPGS', SPRNGS: 'SPGS',
+  SPUR: 'SPUR',
+  SPURS: 'SPUR',
+  SQ: 'SQ', SQR: 'SQ', SQRE: 'SQ', SQU: 'SQ', SQUARE: 'SQ',
+  SQRS: 'SQS', SQUARES: 'SQS',
+  STA: 'STA', STATION: 'STA', STATN: 'STA', STN: 'STA',
+  STRA: 'STRA', STRAV: 'STRA', STRAVEN: 'STRA', STRAVENUE: 'STRA', STRVN: 'STRA', STRVNUE: 'STRA',
+  STREAM: 'STRM', STREME: 'STRM', STRM: 'STRM',
+  STREET: 'ST', STRT: 'ST', ST: 'ST', STR: 'ST',
+  STREETS: 'STS',
+  SMT: 'SMT', SUMIT: 'SMT', SUMITT: 'SMT', SUMMIT: 'SMT',
+  TER: 'TER', TERR: 'TER', TERRACE: 'TER',
+  THROUGHWAY: 'TRWY',
+  TRACE: 'TRCE', TRCE: 'TRCE',
+  TRACK: 'TRAK', TRAK: 'TRAK',
+  TRACKS: 'TRKS', TRKS: 'TRKS',
+  TRAFFICWAY: 'TRFY',
+  TRAIL: 'TRL', TRL: 'TRL',
+  TRAILS: 'TRLS', TRLS: 'TRLS',
+  TRAILER: 'TRLR', TRLR: 'TRLR',
+  TUNEL: 'TUNL', TUNL: 'TUNL', TUNLS: 'TUNL', TUNNEL: 'TUNL', TUNNELS: 'TUNL', TUNNL: 'TUNL',
+  TRNPK: 'TPKE', TURNPIKE: 'TPKE', TURNPK: 'TPKE',
+  UNDERPASS: 'UPAS',
+  UN: 'UN', UNION: 'UN',
+  UNIONS: 'UNS',
+  VALLEY: 'VLY', VALLY: 'VLY', VLLY: 'VLY', VLY: 'VLY',
+  VALLEYS: 'VLYS', VLYS: 'VLYS',
+  VDCT: 'VIA', VIA: 'VIA', VIADCT: 'VIA', VIADUCT: 'VIA',
+  VIEW: 'VW', VW: 'VW',
+  VIEWS: 'VWS', VWS: 'VWS',
+  VILL: 'VLG', VILLAG: 'VLG', VILLAGE: 'VLG', VILLG: 'VLG', VILLIAGE: 'VLG', VLG: 'VLG',
+  VILLAGES: 'VLGS', VLGS: 'VLGS',
+  VILLE: 'VL', VL: 'VL',
+  VIS: 'VIS', VIST: 'VIS', VISTA: 'VIS', VST: 'VIS', VSTA: 'VIS',
+  WALK: 'WALK',
+  WALKS: 'WALK',
+  WALL: 'WALL',
+  WAY: 'WAY', WY: 'WAY',
+  WAYS: 'WAYS',
+  WELL: 'WL',
+  WELLS: 'WLS', WLS: 'WLS'
+};
+
+// USPS Publication 28, Appendix C2: approved secondary unit
+// designators (pe.usps.com/text/pub28/pub28apc_003.htm). Keys are
+// the full word and its approved abbreviation; values are the
+// abbreviation to print. Designators marked ** in Appendix C2
+// (FRNT, LBBY, LOWR, OFC, PH, REAR, SIDE, UPPR) need no secondary
+// range after them.
+var USPS_SECONDARY_UNIT_DESIGNATORS_ = {
+  APARTMENT: 'APT', APT: 'APT',
+  BASEMENT: 'BSMT', BSMT: 'BSMT',
+  BUILDING: 'BLDG', BLDG: 'BLDG',
+  DEPARTMENT: 'DEPT', DEPT: 'DEPT',
+  FLOOR: 'FL', FL: 'FL',
+  FRONT: 'FRNT', FRNT: 'FRNT',
+  HANGER: 'HNGR', HNGR: 'HNGR',
+  KEY: 'KEY',
+  LOBBY: 'LBBY', LBBY: 'LBBY',
+  LOT: 'LOT',
+  LOWER: 'LOWR', LOWR: 'LOWR',
+  OFFICE: 'OFC', OFC: 'OFC',
+  PENTHOUSE: 'PH', PH: 'PH',
+  PIER: 'PIER',
+  REAR: 'REAR',
+  ROOM: 'RM', RM: 'RM',
+  SIDE: 'SIDE',
+  SLIP: 'SLIP',
+  SPACE: 'SPC', SPC: 'SPC',
+  STOP: 'STOP',
+  SUITE: 'STE', STE: 'STE',
+  TRAILER: 'TRLR', TRLR: 'TRLR',
+  UNIT: 'UNIT',
+  UPPER: 'UPPR', UPPR: 'UPPR'
+};
+
+// The designator words, longest first, for matching a secondary
+// unit at the end of a street part ("APARTMENT" before "APT", so
+// the long form is never read as the short one plus a stray word).
+var USPS_SECONDARY_DESIGNATOR_PATTERN_ = Object.keys(USPS_SECONDARY_UNIT_DESIGNATORS_)
+  .sort(function (a, b) { return b.length - a.length; }).join('|');
+
 /**
- * Formats the saved name and mailing address the way the opt-out email
- * shows it: name on the first line, street address (with the apartment
- * number, if there is one) on the second, city/state/ZIP on the third.
- * The saved address is one free-text field, so it is split on commas or
- * newlines: "123 Main St APT 4, Springfield, IL 62701" becomes
- * three lines. The state and ZIP are often separate parts ("Springfield",
- * "IL", "62701") — those join into one city line instead of leaving
- * the state and ZIP on a line of their own. An address with no
- * separators is left on one line rather than guessed apart.
+ * Reads a secondary unit value from the profile form's box: "APT
+ * 4", "Apartment 4", "STE 200", "FRNT" (no range needed), or "#
+ * 4" — the pound sign is replaced by APT, per 213: # should not be
+ * used when the correct designation is known. Returns the designator
+ * abbreviation and the number after it, or null when the value has
+ * no designator in it.
+ *
+ * @param {string} value
+ * @return {{designator: string, number: string}|null}
+ */
+function parseSecondaryUnit_(value) {
+  var clean = normalizeWhitespace_(value || '');
+  if (!clean) return null;
+  var pound = clean.match(/^#\s*(.+)$/);
+  if (pound) return { designator: 'APT', number: pound[1].trim() };
+  var two = clean.match(/^([A-Za-z]+)\.?\s+(.+)$/);
+  if (two) {
+    var abbrev = USPS_SECONDARY_UNIT_DESIGNATORS_[two[1].toUpperCase()];
+    if (abbrev) return { designator: abbrev, number: two[2].trim() };
+    return null;
+  }
+  var one = USPS_SECONDARY_UNIT_DESIGNATORS_[clean.toUpperCase()];
+  if (one) return { designator: one, number: '' };
+  return null;
+}
+
+/**
+ * Standardizes a secondary unit value the Publication 28 way:
+ * "Apartment 4" -> "APT 4", "Ste 200" -> "STE 200", "FRNT" ->
+ * "FRNT". A bare number with no designator ("4") is an apartment
+ * and becomes "APT 4" — the box is the secondary unit, so a number
+ * on its own is one. Anything else comes back as typed.
+ *
+ * @param {string} value
+ * @return {string}
+ */
+function standardizeSecondaryUnit_(value) {
+  var clean = normalizeWhitespace_(value || '');
+  if (!clean) return '';
+  var parsed = parseSecondaryUnit_(clean);
+  if (parsed) {
+    return parsed.number
+      ? parsed.designator + ' ' + parsed.number.toUpperCase()
+      : parsed.designator;
+  }
+  if (/^[A-Za-z0-9-]+$/.test(clean)) return 'APT ' + clean.toUpperCase();
+  return clean;
+}
+
+/**
+ * Standardizes a street line the Publication 28 way (212: uppercase
+ * letters are preferred on all lines of the address block; C1: the
+ * suffix in its standard abbreviation). Only the last word is a
+ * suffix, and periods come off ("P.O. Box 600" -> "PO BOX 600").
+ *
+ * @param {string} street
+ * @return {string}
+ */
+function standardizeStreetLine_(street) {
+  var words = normalizeWhitespace_(street || '').split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  var last = words[words.length - 1].toUpperCase().replace(/[^A-Z]/g, '');
+  var abbrev = USPS_STREET_SUFFIXES_[last];
+  if (abbrev) words[words.length - 1] = abbrev;
+  return words.join(' ').toUpperCase().replace(/\./g, '');
+}
+
+/**
+ * Formats the saved name and mailing address the USPS Publication
+ * 28 way (212: uppercase letters preferred on all lines of the
+ * address block; C1: street suffix in its standard abbreviation;
+ * C2: secondary unit designator in its standard abbreviation;
+ * 213: the unit goes at the end of the Delivery Address Line, and
+ * 213.3: when it cannot fit there, on the line immediately above
+ * it). The delivery line holds 30 characters — Publication 28
+ * states no number for "cannot fit", so 30 is the add-on's own
+ * line-fit rule, not a USPS figure. The result is the address
+ * block: name / delivery address (with the unit) / city, state
+ * ZIP, with the unit on its own line above the street when the
+ * delivery line would run long. An address with no separators is
+ * left on one delivery line rather than guessed apart.
  *
  * @param {string} name
  * @param {string} address
  * @return {string}
  */
 function formatMailingAddress_(name, address) {
-  const lines = [String(name || '').trim()];
-  const raw = String(address || '').trim();
-  if (!raw) return lines.join('\n');
-  let parts = raw.split(/[\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-  if (parts.length === 1) parts = parts[0].split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-  if (parts.length >= 3) {
-    const last = parts[parts.length - 1];
-    const secondLast = parts[parts.length - 2];
-    if (/^\d{5}(?:-\d{4})?$/.test(last) && /^[A-Za-z]{2}$/.test(secondLast)) {
-      // State and ZIP are separate parts: city, state, ZIP.
-      if (parts.length >= 4) {
-        lines.push(parts.slice(0, -3).join(', '));
-        lines.push(parts[parts.length - 3] + ', ' + secondLast + ' ' + last);
-      } else {
-        // No city part — just the state and ZIP on the third line.
-        lines.push(parts[0]);
-        lines.push(secondLast + ' ' + last);
-      }
+  const parts = splitMailingAddress_(address);
+  const lines = [normalizeWhitespace_(name || '').toUpperCase()];
+  const streetLine = standardizeStreetLine_(parts.street);
+  const unit = standardizeSecondaryUnit_(parts.apartment);
+  const cityLine = [parts.city, parts.state, parts.zip]
+    .map(function (s) { return normalizeWhitespace_(s || ''); })
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+  const deliveryLine = unit ? streetLine + ' ' + unit : streetLine;
+  if (streetLine) {
+    // 213.3: when the delivery line cannot hold the street and the
+    // unit together, the unit goes on the line immediately above it.
+    if (unit && deliveryLine.length > 30) {
+      lines.push(unit);
+      lines.push(streetLine);
     } else {
-      lines.push(parts.slice(0, -2).join(', '));
-      lines.push(parts.slice(-2).join(', '));
+      lines.push(deliveryLine);
     }
-  } else if (parts.length === 2) {
-    lines.push(parts[0]);
-    lines.push(parts[1]);
-  } else {
-    lines.push(parts[0]);
+  } else if (unit) {
+    lines.push(unit);
   }
+  if (cityLine) lines.push(cityLine);
   return lines.join('\n');
 }
 
