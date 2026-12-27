@@ -77,16 +77,32 @@ h.identifyUnnamedScans_('msg-ai-2', unnamedDigest([
 ]));
 check('six unnamed scans attempt at most five OCR runs', stubs.driveCreateCalls === 5);
 
-// Named scans and campaign pieces are skipped.
+// Named scans WITH a class and campaign pieces are skipped; a named
+// scan WITHOUT a class is read (OCR only, no Gemini identify — the
+// name is already known), so its class lands too (Dec 18, 2026:
+// "Capital One" over its real scan).
 stubs.driveCreateCalls = 0;
 h.identifyUnnamedScans_('msg-ai-3', {
   counts: { mailpieces: 2 },
   mailpieces: [
-    { senderName: 'GIANT', isRealScan: true, hasExplicitSender: true, scanFilename: '900000000001-036.jpg', imageDataUrl: '', returnAddress: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [] },
-    { senderName: 'AARP', isRealScan: false, hasExplicitSender: true, scanFilename: '', imageDataUrl: '', returnAddress: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [] },
+    { senderName: 'GIANT', isRealScan: true, hasExplicitSender: true, scanFilename: '900000000001-036.jpg', imageDataUrl: '', returnAddress: '', isJunk: true, isCurrentResident: false, isPrstStd: true, isNonprofit: false, junkReasons: ['USPS Marketing Mail'], mailClass: 'USPS Marketing Mail' },
+    { senderName: 'AARP', isRealScan: false, hasExplicitSender: true, scanFilename: '', imageDataUrl: '', returnAddress: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '' },
   ],
 });
-check('named scans and campaign pieces are not OCRed', stubs.driveCreateCalls === 0);
+check('named scans with a class and campaign pieces are not OCRed', stubs.driveCreateCalls === 0);
+
+stubs.ocrText = 'GIANT\nPRST STD';
+stubs.driveCreateCalls = 0;
+h.identifyUnnamedScans_('msg-ai-3b', {
+  counts: { mailpieces: 1 },
+  mailpieces: [
+    { senderName: 'GIANT', isRealScan: true, hasExplicitSender: true, scanFilename: '900000000001-036.jpg', imageDataUrl: '', returnAddress: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '' },
+  ],
+});
+check('a named scan without a class is OCRed once for its class', stubs.driveCreateCalls === 1);
+const namedHint = h.getOcrSenderHint_('msg-ai-3b', '900000000001-036.jpg');
+check('the named-scan OCR read carries the class, not a new name',
+  namedHint && namedHint.mailClass === 'USPS Marketing Mail' && namedHint.senderName === '');
 
 // No API key: Gemini cannot run, but the fallback reads the name off
 // the envelope itself, so the name still lands — only the email lookup

@@ -179,15 +179,18 @@ function handleOpenMailingAddressCard(e) {
  */
 /**
  * OCRs and identifies the digest's unnamed scans so the card can show
- * their names (and their junk indicia) without waiting for an Opt out
- * tap. The digest never names a real scan — its HTML has no FROM
+ * their names (and their mail class) without waiting for an Opt out
+ * tap. Most digests never name a real scan — their HTML has no FROM
  * heading for one — so the name, the return address, and the indicia
- * live only in the envelope image. Each scan runs once and caches for
- * 6 hours (see ocrScanByFilename_), so repeat opens are free; without a
- * Gemini key the name stays blank but the return address and junk flags
- * still land. At most 5 scans per open, so a big digest cannot stall
- * the card render. Best-effort per scan: a failed run just leaves that
- * piece unnamed.
+ * live only in the envelope image. But a campaign FROM heading can name
+ * one (Dec 18, 2026: "Capital One" over its real scan), so a named scan
+ * with no class yet is OCR'd too — OCR only, no Gemini call, since the
+ * name is already known — so its class lands the same way. Each scan
+ * runs once and caches for 6 hours (see ocrScanByFilename_), so repeat
+ * opens are free; without a Gemini key the name stays blank but the
+ * return address and class still land. At most 5 scans per open, so a
+ * big digest cannot stall the card render. Best-effort per scan: a
+ * failed run just leaves that piece unnamed or unclassed.
  *
  * @param {string} messageId
  * @param {Object} digestData
@@ -197,11 +200,15 @@ function identifyUnnamedScans_(messageId, digestData) {
   let attempted = 0;
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
-    if (!piece.isRealScan || piece.hasExplicitSender || !piece.scanFilename) continue;
+    if (!piece.isRealScan || !piece.scanFilename) continue;
+    // A named scan with a class already needs no read; an unnamed scan
+    // always needs one (for the name), and a named scan without a class
+    // needs an OCR-only read (no Gemini identify — the name is known).
+    if (piece.hasExplicitSender && piece.mailClass) continue;
     if (attempted >= 5) break;
     attempted++;
     try {
-      ocrScanByFilename_(messageId, piece.scanFilename, true);
+      ocrScanByFilename_(messageId, piece.scanFilename, !piece.hasExplicitSender);
     } catch (err) {
       Logger.log('Auto-identify failed for ' + piece.scanFilename + ': ' + err);
     }
@@ -231,10 +238,11 @@ function onGmailMessageOpen(e) {
   const digestData = parseDigestMessage_(message);
 
   // Name the unnamed scans now instead of waiting for an Opt out tap:
-  // the digest never names a real scan (its HTML has no FROM heading
+  // most digests never name a real scan (their HTML has no FROM heading
   // for one — the name is only printed on the envelope image), so
-  // without this the card shows no name at all above the scan. Best
-  // effort: a failed run just leaves the piece unnamed, and it never
+  // without this the card shows no name at all above the scan. A named
+  // scan with no class yet is read too (OCR only). Best effort: a failed
+  // run just leaves the piece unnamed or unclassed, and it never
   // blocks the card.
   try {
     identifyUnnamedScans_(messageId, digestData);
@@ -622,7 +630,8 @@ function parseDigestHtml(html, attachmentMap, cidToFilename) {
       isPrstStd: junkInfo.isPrstStd,
       isNonprofit: junkInfo.isNonprofit,
       isPresortedFirstClass: junkInfo.isPresortedFirstClass,
-      junkReasons: junkInfo.reasons
+      junkReasons: junkInfo.reasons,
+      mailClass: junkInfo.mailClass
     });
   }
 
@@ -771,6 +780,15 @@ function extractCidToFilenameMap_(rawContent) {
  * not flag a piece. "or Current Resident" is addressing, not a mail
  * class, so it is detected but adds no label — the note about it lives
  * on the Registries card.
+ * First-Class is a class too, not a junk flag: a Presorted First-Class
+ * indicia ("PRESORTED FIRST-CLASS", "PRSRT FIRST-CLASS", "PRE-SORTED
+ * FIRST CLASS", "FIRST-CLASS MAIL" on a single piece, or "IMI
+ * FIRST-CLASS" on an information-based indicia — PC Postage, as on the
+ * Dec 26 Amazon scans) reads "First-Class Mail". It is never a reason:
+ * First-Class is not marketing mail, so the Presorted First-Class guard
+ * still keeps it out of the junk decision. mailClass is the single label
+ * the card shows — the junk reasons joined when there are any, else
+ * "First-Class Mail", else ''.
  *
  * @param {string} text
  * @return {Object}
@@ -780,7 +798,7 @@ function detectJunkIndicia_(text) {
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
   const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST)\b/i.test(source);
   const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
-  const isPresortedFirstClass = /\b(?:PRESORTED\s+FIRST[- ]?CLASS|PRST\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
+  const isPresortedFirstClass = /\b(?:PRE-?SORTED\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
 
   const reasons = [];
   if (isPrstStd && !isPresortedFirstClass) {
@@ -790,13 +808,18 @@ function detectJunkIndicia_(text) {
     reasons.push('Nonprofit');
   }
 
+  const mailClass = reasons.length > 0
+    ? reasons.join('; ')
+    : (isPresortedFirstClass ? 'First-Class Mail' : '');
+
   return {
     isJunk: reasons.length > 0,
     isCurrentResident: isCurrentResident,
     isPrstStd: isPrstStd,
     isNonprofit: isNonprofit,
     isPresortedFirstClass: isPresortedFirstClass,
-    reasons: reasons
+    reasons: reasons,
+    mailClass: mailClass
   };
 }
 
@@ -935,7 +958,8 @@ function setOcrCache_(messageId, scanFilename, result) {
         isCurrentResident: !!result.isCurrentResident,
         isPrstStd: !!result.isPrstStd,
         isNonprofit: !!result.isNonprofit,
-        junkReasons: result.junkReasons || []
+        junkReasons: result.junkReasons || [],
+        mailClass: result.mailClass || ''
       }),
       OCR_CACHE_TTL_SECONDS
     );
@@ -952,12 +976,17 @@ function setOcrCache_(messageId, scanFilename, result) {
  * @param {string} messageId
  * @param {string} scanFilename
  * @return {{senderName: string, returnAddress: string, isJunk: boolean,
- *     isCurrentResident: boolean, isPrstStd: boolean, isNonprofit: boolean, junkReasons: string[]}|null}
+ *     isCurrentResident: boolean, isPrstStd: boolean, isNonprofit: boolean, junkReasons: string[], mailClass: string}|null}
  */
 function getOcrSenderHint_(messageId, scanFilename) {
   if (!messageId || !scanFilename) return null;
   const cached = getOcrCache_(messageId, scanFilename);
   if (!cached) return null;
+  // Cache entries written before the mailClass field existed carry no
+  // mailClass — derive it from the stored reasons, which is exactly
+  // what mailClass is when there are any.
+  const mailClass = cached.mailClass ||
+    (cached.junkReasons || []).join('; ') || '';
   return {
     senderName: cached.matchedSender || '',
     returnAddress: cached.returnAddress || '',
@@ -965,7 +994,8 @@ function getOcrSenderHint_(messageId, scanFilename) {
     isCurrentResident: !!cached.isCurrentResident,
     isPrstStd: !!cached.isPrstStd,
     isNonprofit: !!cached.isNonprofit,
-    junkReasons: cached.junkReasons || []
+    junkReasons: cached.junkReasons || [],
+    mailClass: mailClass
   };
 }
 
@@ -978,7 +1008,7 @@ function getOcrSenderHint_(messageId, scanFilename) {
  * @param {string} scanFilename e.g. "2119620060-036.jpg"
  * @return {{text: string, returnAddress: string, matchedSender: string,
  *     isJunk: boolean, isCurrentResident: boolean, isPrstStd: boolean, isNonprofit: boolean,
- *     junkReasons: string[], fromCache: boolean, error: string}}
+ *     junkReasons: string[], mailClass: string, fromCache: boolean, error: string}}
  */
 function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   var cached = getOcrCache_(messageId, scanFilename);
@@ -989,7 +1019,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // FEDERAL" for Navy Federal Credit Union) is re-identified the
     // same way, so the full name lands without waiting either.
     var extendedName = cached.matchedSender ? extendSenderNameFromOcrText_(cached.matchedSender, cached.text) : '';
-    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || nameHasSentenceWord_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
+    if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || nameHasSentenceWord_(cached.matchedSender) || isDoubledName_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
       var oldName = cached.matchedSender;
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
@@ -1000,15 +1030,15 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
       }
       if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
       // Re-cache when the name changed, including when a bad cached
-      // name ("CPL", a headline read as the name, or the recipient's
-      // name) was cleared — otherwise the stale name shows until the
+      // name ("CPL", a headline read as the name, the recipient's
+      // name, or a doubled name) was cleared — otherwise the stale name shows until the
       // 6-hour cache expires.
       if (cached.matchedSender !== oldName) setOcrCache_(messageId, scanFilename, cached);
     }
     return cached;
   }
 
-  var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], fromCache: false, error: '' };
+  var result = { text: '', returnAddress: '', matchedSender: '', isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '', fromCache: false, error: '' };
   var message = GmailApp.getMessageById(messageId);
   var attachments = message.getAttachments({ includeInlineImages: true, includeAttachments: true }) || [];
   for (var i = 0; i < attachments.length; i++) {
@@ -1060,6 +1090,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   result.isPrstStd = junk.isPrstStd;
   result.isNonprofit = junk.isNonprofit;
   result.junkReasons = junk.reasons;
+  result.mailClass = junk.mailClass;
   // Cache only successful runs; a failed run must not poison later taps.
   if (!result.error && result.text) {
     setOcrCache_(messageId, scanFilename, result);
@@ -1715,6 +1746,22 @@ function nameHasSentenceWord_(name) {
   return false;
 }
 
+// A cached name that is the same words twice ("Amazon.com Amazon.com"
+// — the Dec 26 scans print the name twice on one line, and the old
+// extension appended the duplicate): the whole name repeated, first
+// half equals second half, case-insensitive, punctuation-stripped. A
+// legit name that merely repeats one word inside it ("Toys Toys R Us")
+// does not trigger — only an exact repetition of the whole name.
+function isDoubledName_(name) {
+  var words = String(name || '').toLowerCase().split(/\s+/).filter(Boolean).map(function (w) { return w.replace(/[^a-z0-9]/g, ''); });
+  if (words.length < 2 || words.length % 2 !== 0) return false;
+  var half = words.length / 2;
+  for (var i = 0; i < half; i++) {
+    if (words[i] !== words[i + half]) return false;
+  }
+  return true;
+}
+
 // A name that contains the user's own name — the recipient's name
 // read as the sender's.
 function nameHasOwnName_(name) {
@@ -2082,25 +2129,36 @@ function buildDigestCard_(digestData, messageMeta) {
   // use "Envelope Scan #N" as the company name.
   for (let i = 0; i < digestData.mailpieces.length; i++) {
     const piece = digestData.mailpieces[i];
-    if (!piece.isRealScan || piece.hasExplicitSender) continue;
+    if (!piece.isRealScan || !piece.scanFilename) continue;
     const hint = getOcrSenderHint_(messageMeta.messageId, piece.scanFilename);
     if (!hint) continue;
-    if (hint.senderName) {
-      piece.senderName = hint.senderName;
-      piece.hasExplicitSender = true;
-      piece.senderFromOcr = true;
+    // The name and the return address come off the scan only when the
+    // digest did not name the piece: a sender the digest already named
+    // is kept as-is.
+    if (!piece.hasExplicitSender) {
+      if (hint.senderName) {
+        piece.senderName = hint.senderName;
+        piece.hasExplicitSender = true;
+        piece.senderFromOcr = true;
+      }
+      if (hint.returnAddress) {
+        // The address read off this envelope supersedes the slice-guessed
+        // one: the digest slice can bleed in a neighbouring piece's address.
+        piece.returnAddress = hint.returnAddress;
+      }
     }
-    if (hint.returnAddress) {
-      // The address read off this envelope supersedes the slice-guessed
-      // one: the digest slice can bleed in a neighbouring piece's address.
-      piece.returnAddress = hint.returnAddress;
-    }
+    // The class lands from the hint whether the digest named the piece
+    // or not: a named scan (Dec 18, 2026: "Capital One" over its real
+    // scan) is read for its class on open just like an unnamed one.
     if (hint.isJunk && !piece.isJunk) {
       piece.isJunk = hint.isJunk;
       piece.isCurrentResident = hint.isCurrentResident;
       piece.isPrstStd = hint.isPrstStd;
       piece.isNonprofit = hint.isNonprofit;
       piece.junkReasons = hint.junkReasons;
+    }
+    if (hint.mailClass && !piece.mailClass) {
+      piece.mailClass = hint.mailClass;
     }
   }
 
@@ -2184,14 +2242,16 @@ function buildDigestCard_(digestData, messageMeta) {
         );
       }
 
-      // Mail-class label: "USPS Marketing Mail" or "Nonprofit" (DMM
-      // 243.3.1.1 / 604.5.3.5a) as plain text — no JUNK indicator. A
-      // piece with no label reason (e.g. addressed only to "or Current
-      // Resident") shows no line at all; the note about Current
-      // Resident mail lives on the Registries card.
-      if (piece.isJunk) {
+      // Mail-class label: "USPS Marketing Mail", "Nonprofit", or
+      // "First-Class Mail" (DMM 243.3.1.1 / 604.5.3.5a) as plain text —
+      // no JUNK indicator. Every real scan carries one when the indicia
+      // could be read, from the digest text or the scan; a piece with no
+      // label (e.g. addressed only to "or Current Resident") shows no
+      // line at all, and the note about Current Resident mail lives on
+      // the Registries card.
+      if (piece.mailClass) {
         mailSection.addWidget(CardService.newTextParagraph().setText(
-          escapeHtml_(piece.junkReasons.join('; ')) + '.'
+          escapeHtml_(piece.mailClass) + '.'
         ));
       }
 
@@ -2206,6 +2266,7 @@ function buildDigestCard_(digestData, messageMeta) {
         returnAddress: String(piece.returnAddress || ''),
         isJunk: piece.isJunk ? 'true' : 'false',
         isCurrentResident: piece.isCurrentResident ? 'true' : 'false',
+        mailClass: String(piece.mailClass || ''),
         isRealScan: piece.isRealScan ? 'true' : 'false',
         messageId: String(messageMeta.messageId || ''),
         // Carried so Opt out can read the return address off the scan
@@ -3316,6 +3377,7 @@ function handleOptOutClick(e) {
     returnAddress: String(params.returnAddress || ''),
     isJunk: String(params.isJunk || 'false'),
     isCurrentResident: String(params.isCurrentResident || 'false'),
+    mailClass: String(params.mailClass || ''),
     isRealScan: String(params.isRealScan || 'false'),
     messageId: String(params.messageId || ''),
     scanFilename: String(params.scanFilename || ''),
@@ -3347,6 +3409,9 @@ function handleOptOutClick(e) {
           nextParams.isJunk = 'true';
           nextParams.isCurrentResident = ocr.isCurrentResident ? 'true' : 'false';
         }
+        // The class lands with the same read, even when the piece is
+        // not junk: a First-Class piece has a class but no junk flag.
+        if (ocr.mailClass) nextParams.mailClass = ocr.mailClass;
         // An OCR-confirmed sender replaces the placeholder name only:
         // a sender the digest already named is kept as-is.
         if (nextParams.hasExplicitSender !== 'true' && ocr.matchedSender) {
