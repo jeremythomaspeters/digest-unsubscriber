@@ -94,11 +94,13 @@ stubs.userProps.setProperty('DU_USER_ADDRESS', '123 Main St APT 4, Springfield, 
 const card = h.buildAddressFormCard_({});
 const inputs = {};
 const inputTitles = {};
+const inputHints = {};
 for (const section of card.sections) {
   for (const widget of section.widgets) {
     if (widget.kind === 'textInput') {
       inputs[widget.fieldName] = widget.value;
       inputTitles[widget.fieldName] = widget.title;
+      inputHints[widget.fieldName] = widget.hint;
     }
   }
 }
@@ -113,6 +115,9 @@ check('form has one box per part, pre-filled from what is saved',
   && inputs.zipCode === '62701');
 check('the apartment box is named for secondary unit designators',
   inputTitles.apartment === 'Secondary Unit Designator');
+check('the apartment hint shows Rear and Side as examples',
+  inputHints.apartment.indexOf('REAR') !== -1
+  && inputHints.apartment.indexOf('SIDE') !== -1);
 check('form has no single full-name or free-text address box',
   !('userName' in inputs) && !('userAddress' in inputs));
 
