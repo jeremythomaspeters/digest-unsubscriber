@@ -173,4 +173,34 @@ check('stale headline-grown name re-identifies to "CVS Pharmacy" on reopen',
   h.nameHasSentenceWord_('CVS Pharmacy') === false &&
   restale.matchedSender === 'CVS Pharmacy' && stubs.driveCreateCalls === 0);
 
+// A doubled name is a stale bad name too: the Dec 26 digest still
+// shows "Amazon.com Amazon.com" because the cached doubled name is none
+// of the re-identify triggers. Only an exact repetition of the whole
+// name triggers — a legit name that merely repeats one word inside it
+// ("Toys Toys R Us") does not.
+check('isDoubledName_ fires only on an exact repetition of the whole name',
+  h.isDoubledName_('Amazon.com Amazon.com') === true &&
+  h.isDoubledName_('AARP AARP') === true &&
+  h.isDoubledName_('New York New York') === true &&
+  h.isDoubledName_('Amazon.com') === false &&
+  h.isDoubledName_('Community Ambulance Association of Ambler') === false &&
+  h.isDoubledName_('Toys Toys R Us') === false &&
+  h.isDoubledName_('') === false);
+stubs.identifyReply = (prompt) => {
+  if (prompt.indexOf('Amazon.com') !== -1) return { companyName: 'Amazon.com' };
+  return { companyName: 'CVS Pharmacy' };
+};
+stubs.ocrText = AMAZON_OCR;
+stubs.userCache._store.set('DU_OCR_msg-cvs-4_2125774154-036.jpg', JSON.stringify({
+  text: AMAZON_OCR,
+  returnAddress: '7197 white oak ave, Reseda, CA 91335',
+  matchedSender: 'Amazon.com Amazon.com',
+  isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false,
+  junkReasons: [], mailClass: 'First-Class Mail',
+}));
+stubs.driveCreateCalls = 0;
+const redoubled = h.ocrScanByFilename_('msg-cvs-4', '2125774154-036.jpg', true);
+check('stale doubled name re-identifies to "Amazon.com" on reopen, no Drive OCR',
+  redoubled.matchedSender === 'Amazon.com' && stubs.driveCreateCalls === 0);
+
 finish('a headline sentence is not a sender name');

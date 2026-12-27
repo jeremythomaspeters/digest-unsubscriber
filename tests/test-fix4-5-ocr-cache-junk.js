@@ -87,13 +87,15 @@ check('digest card carries no Current Resident note',
 
 // A piece addressed only to "or Current Resident", with no marketing
 // or nonprofit indicia, has no label reason left — it shows no label
-// line at all.
+// line at all. Its scan filename is one with no seeded OCR cache: the
+// earlier seed for 778899001122-058.jpg carries a PRST STD class, and
+// the OCR text is the truth about that envelope.
 const crOnlyDigest = {
   counts: { mailpieces: 1 },
   mailpieces: [{
     senderName: 'Some Mailer', isRealScan: true, hasExplicitSender: true,
-    scanFilename: '778899001122-058.jpg', imageDataUrl: '', returnAddress: '',
-    isJunk: false, isCurrentResident: true, isPrstStd: false, isNonprofit: false, junkReasons: [],
+    scanFilename: '999999999999-036.jpg', imageDataUrl: '', returnAddress: '',
+    isJunk: false, isCurrentResident: true, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '',
   }],
 };
 const crCard = h.buildDigestCard_(crOnlyDigest, { messageId: 'msg-1', subject: 'Your Daily Digest', from: 'email.informeddelivery.usps.com' });

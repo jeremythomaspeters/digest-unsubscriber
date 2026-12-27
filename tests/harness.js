@@ -338,6 +338,7 @@ module.exports = {
   lineIsOwnName_,
   nameHasOwnName_,
   nameHasSentenceWord_,
+  isDoubledName_,
   isOwnStreet_,
   splitPersonName_,
   joinPersonName_,
