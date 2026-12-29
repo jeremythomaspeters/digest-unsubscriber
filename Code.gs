@@ -1152,29 +1152,54 @@ function extractReturnAddressFromOcrText_(text) {
   // user's own address.
   var anchors = [];
   var m;
-  var poBoxRe = /P\.?\s*O\.?\s*Box\s+\d+/gi;
+  var poBoxRe = /(?:P\.?\s*O\.?\s*Box|P0\.?\s*Box|Post\s+Office\s+Box|P\.?\s*O\.?\s*B\.?|POB|Box)\s+\d+/gi;
   while ((m = poBoxRe.exec(clean)) !== null) {
-    anchors.push({ index: m.index, text: m[0] });
+    var poText = m[0].replace(/\bP0\b/i, 'PO');
+    anchors.push({ index: m.index, text: poText });
   }
-  var streetRe = /\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike)\b\.?/gi;
+  var streetRe = /\b(?:\d{1,6}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\s+[A-Za-z0-9.'\- ]{3,45}?\s+(?:St|Street|Rd|Road|Ave|Avenue|Ln|Lane|Dr|Drive|Blvd|Way|Ct|Court|Pike|Hwy|Highway|Pl|Place|Ter|Terrace|Cir|Circle|Pkwy|Parkway)\b\.?/gi;
   var streetAnchors = [];
   while ((m = streetRe.exec(clean)) !== null) {
     streetAnchors.push({ index: m.index, text: m[0] });
   }
   streetAnchors.sort(function (a, b) { return a.index - b.index; });
   anchors = anchors.concat(streetAnchors);
+  anchors.sort(function (a, b) { return a.index - b.index; });
+  // P.O. Boxes are the sender address; sort P.O. Boxes ahead of a street
+  // that happens to appear first in OCR reading order.
+  anchors.sort(function (a, b) {
+    var aPo = /^(?:P\.?|PO|Post|P0|POB|Box)\b/i.test(a.text);
+    var bPo = /^(?:P\.?|PO|Post|P0|POB|Box)\b/i.test(b.text);
+    return (bPo ? 1 : 0) - (aPo ? 1 : 0) || a.index - b.index;
+  });
   for (var i = 0; i < anchors.length; i++) {
-    var rest = clean.substring(anchors[i].index + anchors[i].text.length, anchors[i].index + anchors[i].text.length + 500);
-    // The city name stays on one line: allowing newlines here would let
-    // it swallow the background print sitting above the real city.
-    var city = rest.match(/([A-Za-z][A-Za-z. ]{1,30}),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);
-    if (!city) continue;
-    var addr = normalizeWhitespace_(anchors[i].text) + ', ' + normalizeWhitespace_(city[1]) + ', ' + city[2] + ' ' + city[3];
+    var rest = clean.substring(anchors[i].index + anchors[i].text.length, anchors[i].index + anchors[i].text.length + 240);
+    var cityLineMatch = rest.match(/(?:^|[\r\n])([^\r\n]{2,100}?)[,\s]+([A-Z]{2})[,\s]+([0-9OIlS]{5}(?:-[0-9OIlS]{4})?)(?:\b|$)/i);
+    if (!cityLineMatch) {
+      var sameLine = rest.match(/^([^\r\n]{1,100}?)[,\s]+([A-Z]{2})[,\s]+([0-9OIlS]{5}(?:-[0-9OIlS]{4})?)(?:\b|$)/i);
+      cityLineMatch = sameLine;
+    }
+    if (!cityLineMatch) continue;
+    var cityText = String(cityLineMatch[1] || '').trim();
+    if (cityText.indexOf('\n') !== -1) cityText = cityText.substring(cityText.lastIndexOf('\n') + 1).trim();
+    cityText = cityText.replace(/^.*,\s*/, '').replace(/\b(?:CONGRATS|GRATS|THANKS|SAVE|FREE)[^A-Za-z]*$/i, '').trim();
+    var cityWords = cityText.split(/\s+/).filter(Boolean);
+    if (cityWords.length > 4) cityText = cityWords.slice(-4).join(' ');
+    var zip = normalizeOcrZip_(cityLineMatch[3]);
+    if (!zip) continue;
+    var addr = normalizeWhitespace_(anchors[i].text) + ', ' + normalizeWhitespace_(cityText) + ', ' + cityLineMatch[2].toUpperCase() + ' ' + zip;
     if (!isOwnAddress_(addr, own)) return addr;
   }
   var fallback = extractReturnAddress_('', text);
   if (fallback && !isOwnAddress_(fallback, own)) return fallback;
   return '';
+}
+
+// ZIP codes are common OCR lookalike failures (0/O, 1/I, 5/S).
+// Only normalize characters in the five-digit or ZIP+4 field.
+function normalizeOcrZip_(zip) {
+  var clean = String(zip || '').replace(/[Oo]/g, '0').replace(/[Il]/g, '1').replace(/[Ss]/g, '5');
+  return /^\d{5}(?:-\d{4})?$/.test(clean) ? clean : '';
 }
 
 // The user's own saved mailing address, as the parts the return-address
@@ -1589,6 +1614,9 @@ function identifySenderViaGemini_(apiKey, ocrText) {
     'Identify the company that sent this piece of physical mail from the OCR text below. ' +
     'Reply with JSON only: {"companyName": "the company name as printed on the envelope, or null"}. ' +
     'If the text names no company, set companyName to null — never guess. ' +
+    'Use the organization name in the return-address block, not an advertisement headline, ' +
+    'postage label, processing code, recipient name, or recipient address. ' +
+    'For a short name that has an expanded form elsewhere on the envelope, return the expanded form. ' +
     'Do not use the recipient\'s name or address as the company name.\n\n' +
     'OCR text:\n' + String(ocrText || '');
 
@@ -1970,7 +1998,13 @@ function identifyOcrSender_(ocrText) {
     // A one-token name of three letters or fewer is a fragment, not
     // a name — see isShortTokenName_. A name containing the user's
     // own name is the recipient read as the sender.
-    return (isShortTokenName_(extended) || nameHasOwnName_(extended)) ? '' : extended;
+    var isEnvelopePrint = false;
+    for (var i = 0; i < NON_NAME_LINES_.length; i++) {
+      if (NON_NAME_LINES_[i].test(extended)) { isEnvelopePrint = true; break; }
+    }
+    return (isShortTokenName_(extended) || isOverlongName_(extended) ||
+      nameHasSentenceWord_(extended) || nameHasOwnName_(extended) ||
+      isEnvelopePrint || /\d/.test(extended)) ? '' : extended;
   } catch (err) {
     Logger.log('Sender identification failed: ' + err);
     return '';
@@ -2175,7 +2209,7 @@ const NON_NAME_LINES_ = [
  */
 function senderNameFromReturnAddress_(ocrText) {
   var clean = String(ocrText || '');
-  var anchor = clean.match(/P\.?\s*O\.?\s*Box\s+\d+/i);
+  var anchor = clean.match(/(?:P\.?\s*O\.?\s*Box|P0\.?\s*Box|Post\s+Office\s+Box|P\.?\s*O\.?\s*B\.?|POB|Box)\s+\d+/i);
   var anchorIndex = -1;
   if (anchor) {
     anchorIndex = anchor.index;
