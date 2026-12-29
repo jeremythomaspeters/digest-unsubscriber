@@ -116,10 +116,32 @@ h.setLookupCache_('probe2', { status: 'found', email: 'probe2@acme.test', source
 const after2 = lookupKeys();
 check('expired entries are pruned before any fresh entry',
   after2.indexOf('DU_LOOKUP_oldfound0') === -1 && after2.indexOf('DU_LOOKUP_oldneg0') === -1 &&
-  after2.indexOf('DU_LOOKUP_garbage') === -1 && after2.indexOf('DU_LOOKUP_fresh98') !== -1);
-check('store is at the cap after pruning expired entries', after2.length === 100);
+  after2.indexOf('DU_LOOKUP_fresh98') !== -1);
+check('a non-cache value under the prefix is never pruned',
+  after2.indexOf('DU_LOOKUP_garbage') !== -1);
+check('cache is at the cap after pruning expired entries (100 cache entries plus the untouched non-cache value)',
+  after2.length === 101);
 check('pruning never deletes the saved API key, even when it is the oldest entry',
   stubs.userProps.getProperty('DU_LOOKUP_API_KEY') === 'test-key');
+
+// --- Pruning: future config keys under the prefix are never touched ---
+
+clearLookupCache();
+stubs.userProps.setProperty('DU_LOOKUP_FUTURE_SETTING', 'some-value');
+stubs.userProps.setProperty('DU_LOOKUP_OTHER', JSON.stringify({ foo: 'bar' }));
+stubs.userProps.setProperty('DU_LOOKUP_WEIRD', JSON.stringify({ status: 'mystery', savedAt: Date.now() }));
+for (let i = 0; i < 105; i++) {
+  seedLookup('fill' + i, { status: 'found', email: 'f' + i + '@acme.test', sourceUrl: 'https://acme.test', pageUrl: '', message: '', cached: false, savedAt: Date.now() - i * 1000 });
+}
+h.setLookupCache_('probe3', { status: 'found', email: 'probe3@acme.test', sourceUrl: 'https://acme.test', pageUrl: '' });
+check('a future plain-string setting under the prefix survives pruning',
+  stubs.userProps.getProperty('DU_LOOKUP_FUTURE_SETTING') === 'some-value');
+check('a JSON value without a cache status survives pruning',
+  stubs.userProps.getProperty('DU_LOOKUP_OTHER') === JSON.stringify({ foo: 'bar' }));
+check('a JSON value with an unrecognized status survives pruning',
+  JSON.parse(stubs.userProps.getProperty('DU_LOOKUP_WEIRD')).status === 'mystery');
+check('real cache entries are still capped at 100',
+  lookupKeys().filter((k) => k.indexOf('DU_LOOKUP_fill') === 0 || k === 'DU_LOOKUP_probe3').length === 100);
 
 // --- Fallback email filter: placeholders ---
 

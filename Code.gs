@@ -2533,9 +2533,13 @@ function setLookupCache_(senderKey, result) {
  * Keeps the lookup cache inside UserProperties from growing toward
  * the 500 KB quota: on every write, expired entries go first, then
  * the oldest entries, until the store is under LOOKUP_CACHE_MAX_ENTRIES
- * (so the write that follows still fits under the cap). Entries with
- * no usable timestamp count as expired. Best-effort — a failure here
- * must not break the lookup.
+ * (so the write that follows still fits under the cap). Only values
+ * that look like a cached lookup — a JSON object with a recognized
+ * status ('found', 'page_only', 'not_found') and a numeric savedAt —
+ * are cache entries and can be pruned. Anything else under the
+ * DU_LOOKUP_ prefix (the saved API key, a future setting) is not a
+ * cache entry and is never touched, whatever its value looks like.
+ * Best-effort — a failure here must not break the lookup.
  */
 function pruneLookupCache_() {
   try {
@@ -2546,8 +2550,6 @@ function pruneLookupCache_() {
       // and must never be pruned.
       return k.indexOf(PROP_KEYS.LOOKUP_CACHE_PREFIX) === 0 && k !== PROP_KEYS.LOOKUP_API_KEY;
     });
-    if (keys.length <= LOOKUP_CACHE_MAX_ENTRIES) return;
-    const now = Date.now();
     const entries = keys.map(function (k) {
       let savedAt = 0;
       let status = '';
@@ -2555,14 +2557,23 @@ function pruneLookupCache_() {
         const obj = JSON.parse(all[k]);
         savedAt = (obj && obj.savedAt) || 0;
         status = (obj && obj.status) || '';
-      } catch (e) { /* unparseable counts as expired */ }
+      } catch (e) { /* not a cache entry */ }
       return { key: k, savedAt: savedAt, status: status };
+    }).filter(function (e) {
+      // A cache entry is a stored lookup result: a recognized status
+      // and a numeric timestamp. Anything else under the prefix — the
+      // API key, a future setting, a stray value — is not a cache
+      // entry and is never pruned.
+      return (e.status === 'found' || e.status === 'page_only' || e.status === 'not_found') &&
+        typeof e.savedAt === 'number' && e.savedAt > 0;
     });
+    if (entries.length <= LOOKUP_CACHE_MAX_ENTRIES) return;
+    const now = Date.now();
     const maxAgeFor = function (status) {
       return status === 'found' ? LOOKUP_CACHE_MAX_AGE_MS : LOOKUP_NEGATIVE_CACHE_MAX_AGE_MS;
     };
     const expired = entries.filter(function (e) {
-      return !e.savedAt || (now - e.savedAt > maxAgeFor(e.status));
+      return now - e.savedAt > maxAgeFor(e.status);
     });
     expired.forEach(function (e) { props.deleteProperty(e.key); });
     const remaining = entries.filter(function (e) { return expired.indexOf(e) === -1; });
