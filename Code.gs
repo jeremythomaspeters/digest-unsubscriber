@@ -269,10 +269,13 @@ function onGmailMessageOpen(e) {
 function isInformedDeliveryDigest_(from, subject) {
   const normalizedFrom = String(from || '').toLowerCase();
   const normalizedSubject = String(subject || '').trim().toLowerCase();
-  return (
-    normalizedFrom.indexOf('email.informeddelivery.usps.com') !== -1 ||
-    normalizedSubject.indexOf('your daily digest') === 0
-  );
+  if (normalizedFrom.indexOf('email.informeddelivery.usps.com') !== -1) return true;
+  // A subject alone is not enough: any newsletter can call itself
+  // "Your Daily Digest". Without the official From domain, require a
+  // USPS / Informed Delivery signal in the From.
+  if (normalizedSubject.indexOf('your daily digest') !== 0) return false;
+  return normalizedFrom.indexOf('usps') !== -1 ||
+    normalizedFrom.indexOf('informed delivery') !== -1;
 }
 
 /* ==========================================================================
@@ -835,12 +838,39 @@ function detectJunkIndicia_(text) {
  * @return {string}
  */
 function extractReturnAddress_(sliceHtml, sliceText) {
-  const explicitMatch = String(sliceHtml || '').match(
-    /<(?:span|div|p)[^>]*(?:id|class)=["'][^"']*return-address[^"']*["'][^>]*>([\s\S]*?)<\/(?:span|div|p)>/i
+  const html = String(sliceHtml || '');
+  // The return-address container may nest the same tag type inside
+  // itself (<div class="return-address"><div>123 Main St</div>...
+  // </div>), so a non-greedy match would stop at the first inner
+  // closing tag and truncate the address. Match the container by
+  // counting same-type open/close tags from its opening tag.
+  const openMatch = html.match(
+    /<(span|div|p)[^>]*(?:id|class)=["'][^"']*return-address[^"']*["'][^>]*>/i
   );
-  if (explicitMatch) {
-    const cleaned = normalizeWhitespace_(decodeHtmlEntities_(stripHtmlTags_(explicitMatch[1])));
-    if (cleaned) return cleaned;
+  if (openMatch) {
+    const tag = openMatch[1].toLowerCase();
+    const contentStart = openMatch.index + openMatch[0].length;
+    const tagRe = new RegExp('</?' + tag + '(?:\\s[^>]*)?>', 'gi');
+    tagRe.lastIndex = contentStart;
+    let depth = 1;
+    let m = null;
+    let contentEnd = -1;
+    while ((m = tagRe.exec(html)) !== null) {
+      if (m[0].charAt(m[0].length - 2) === '/') continue; // self-closing
+      if (m[0].charAt(1) === '/') {
+        depth--;
+        if (depth === 0) {
+          contentEnd = m.index;
+          break;
+        }
+      } else {
+        depth++;
+      }
+    }
+    if (contentEnd !== -1) {
+      const cleaned = normalizeWhitespace_(decodeHtmlEntities_(stripHtmlTags_(html.slice(contentStart, contentEnd))));
+      if (cleaned) return cleaned;
+    }
   }
 
   const addrMatch = String(sliceText || '').match(
@@ -1307,8 +1337,9 @@ function handleOpenHomepage(e) {
  * it is a well-formed https address the search actually cited
  * (usableLookupUrl_); otherwise it is left out entirely, never plain
  * text. The opt-out card tells the user to check the address on the
- * company's site before using it. Search results are cached for 7 days;
- * a saved result is shown again with the same "not checked" label.
+ * company's site before using it. Found results are cached for 7 days
+ * and page-only / not-found results for 24 hours; a saved result is
+ * shown again with the same "not checked" label.
  *
  * @param {string} senderName
  * @param {string} returnAddress
@@ -1327,12 +1358,25 @@ function lookupCompanyEmail_(senderName, returnAddress) {
       // way as a fresh search result. A saved result also predates URL
       // validation: an unusable saved source means the email is not
       // offered (fall through to a fresh lookup), and an unusable saved
-      // page is dropped.
-      if (!usableLookupUrl_(cached.sourceUrl, [])) {
+      // page is dropped. A saved page-only or not-found result has no
+      // email to re-validate, so it is returned as-is within its
+      // shorter TTL (see getLookupCache_).
+      if (cached.status === 'found') {
+        if (usableLookupUrl_(cached.sourceUrl, [])) {
+          cached.sourceUrl = usableLookupUrl_(cached.sourceUrl, []);
+          cached.pageUrl = usableLookupUrl_(cached.pageUrl, []);
+          cached.cached = true;
+          return cached;
+        }
         // Fall through to a fresh lookup below.
-      } else {
-        cached.sourceUrl = usableLookupUrl_(cached.sourceUrl, []);
-        cached.pageUrl = usableLookupUrl_(cached.pageUrl, []);
+      } else if (cached.status === 'page_only') {
+        if (cached.pageUrl && usableLookupUrl_(cached.pageUrl, [])) {
+          cached.pageUrl = usableLookupUrl_(cached.pageUrl, []);
+          cached.cached = true;
+          return cached;
+        }
+        // An unusable saved page falls through to a fresh lookup.
+      } else if (cached.status === 'not_found') {
         cached.cached = true;
         return cached;
       }
@@ -1360,7 +1404,7 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   }
 
   if (candidate && candidate.email && candidate.sourceUrl) {
-    const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: candidate.pageUrl || '', message: '', cached: false };
+    const result = { status: 'found', email: candidate.email, sourceUrl: candidate.sourceUrl, pageUrl: candidate.pageUrl || '', upgraded: !!(candidate && candidate.upgraded), message: '', cached: false };
     if (key) setLookupCache_(key, result);
     return result;
   }
@@ -1373,7 +1417,7 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   try {
     const general = findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress);
     if (general && general.email && general.sourceUrl) {
-      const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: (candidate && candidate.pageUrl) || '', message: '', cached: false };
+      const result = { status: 'found', email: general.email, sourceUrl: general.sourceUrl, pageUrl: (candidate && candidate.pageUrl) || '', upgraded: !!(general && general.upgraded), message: '', cached: false };
       if (key) setLookupCache_(key, result);
       return result;
     }
@@ -1385,10 +1429,16 @@ function lookupCompanyEmail_(senderName, returnAddress) {
   }
 
   if (candidate && candidate.pageUrl) {
-    return { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, message: '', cached: false };
+    const result = { status: 'page_only', email: '', sourceUrl: '', pageUrl: candidate.pageUrl, upgraded: !!(candidate && candidate.upgraded), message: '', cached: false };
+    if (key) setLookupCache_(key, result);
+    return result;
   }
 
-  return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+  // Nothing found at all — cached for a day, so reopening the same
+  // digest card does not burn two more searches on the same answer.
+  const notFound = { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+  if (key) setLookupCache_(key, notFound);
+  return notFound;
 }
 
 // Two URLs for the same page often differ only by a trailing slash,
@@ -1411,14 +1461,96 @@ function urlsMatch_(a, b) {
 // one Google Search did not cite, is dropped — not shown as plain text
 // either. When the API returns no grounding data at all, the model's
 // answer is trusted as before. An http:// address is rewritten to
-// https:// (the platform rewrites it anyway).
-function usableLookupUrl_(url, groundedUrls) {
+// https:// (the platform rewrites it anyway); when upgradeState is
+// passed, the upgrade is recorded on it instead of just logged, so the
+// lookup result can carry it to the card. Trailing sentence
+// punctuation (".", ",", ";", ")") a model may have glued onto the end
+// of a URL copied out of running text is stripped first.
+function usableLookupUrl_(url, groundedUrls, upgradeState) {
   let u = String(url || '').trim();
-  if (/^http:\/\//i.test(u)) u = 'https://' + u.slice(7);
+  if (/^http:\/\//i.test(u)) {
+    u = 'https://' + u.slice(7);
+    if (upgradeState) {
+      upgradeState.upgraded = true;
+    } else {
+      Logger.log('Lookup URL upgraded from http:// to https://: ' + u);
+    }
+  }
+  u = u.replace(/[.,;)]+$/, '');
   if (!/^https:\/\/[^\s\/]+(\/\S*)?$/.test(u)) return '';
   const grounded = groundedUrls || [];
   if (grounded.length > 0 && !grounded.some(function (g) { return urlsMatch_(g, u); })) return '';
   return u;
+}
+
+/**
+ * The user's own Gmail address, for keeping their own email out of
+ * lookup results. Session is the only source — the address is never
+ * stored — and anything that makes it unavailable just means no
+ * own-email filtering for that run.
+ *
+ * @return {string} Lowercase effective-user email, or ''.
+ */
+function getUserEmail_() {
+  try {
+    if (typeof Session !== 'undefined' && Session.getEffectiveUser) {
+      return String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+    }
+  } catch (err) { /* no effective user available */ }
+  return '';
+}
+
+// Placeholder domains a model may put in a made-up address: the IANA
+// example domains, plus the generic stand-ins.
+const PLACEHOLDER_EMAIL_DOMAINS = ['example.com', 'example.net', 'example.org', 'example.edu', 'domain.com', 'email.com'];
+
+function isPlaceholderEmailDomain_(domain) {
+  const d = String(domain || '').toLowerCase();
+  for (var i = 0; i < PLACEHOLDER_EMAIL_DOMAINS.length; i++) {
+    const base = PLACEHOLDER_EMAIL_DOMAINS[i];
+    if (d === base || d.slice(-(base.length + 1)) === '.' + base) return true;
+  }
+  return false;
+}
+
+/**
+ * Fallback email extraction from free-form model text, used when the
+ * JSON reply carries no email. Takes the first address that is not a
+ * placeholder and not the user's own email — a model that cannot find
+ * a published address sometimes offers info@example.com, or the
+ * recipient's own address read off the envelope.
+ *
+ * @param {string} text
+ * @return {string} An email address, or ''.
+ */
+function extractFallbackEmail_(text) {
+  const matches = String(text || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+  const ownEmail = getUserEmail_();
+  for (var i = 0; i < matches.length; i++) {
+    const candidate = matches[i];
+    const domain = (candidate.split('@')[1] || '').toLowerCase();
+    if (isPlaceholderEmailDomain_(domain)) continue;
+    if (ownEmail && candidate.toLowerCase() === ownEmail) continue;
+    return candidate;
+  }
+  return '';
+}
+
+/**
+ * Turns a non-200 Gemini response into an error. A 404 means the
+ * lookup model itself is gone — Gemini retires models, so the message
+ * says so plainly and names the model to update in Code.gs, instead of
+ * looking like a bad key or a permissions problem. The message reaches
+ * the card through the lookup's existing 'error' status path.
+ *
+ * @param {number} code
+ * @return {Error}
+ */
+function geminiHttpError_(code) {
+  if (code === 404) {
+    return new Error('Gemini API returned HTTP 404 — the lookup model (' + LOOKUP_MODEL + ') may have been retired. Update LOOKUP_MODEL in Code.gs to a current Gemini model.');
+  }
+  return new Error('Gemini API returned HTTP ' + code);
 }
 
 /**
@@ -1480,7 +1612,7 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
 
   const code = response.getResponseCode();
   if (code !== 200) {
-    throw new Error('Gemini API returned HTTP ' + code);
+    throw geminiHttpError_(code);
   }
 
   const data = JSON.parse(response.getContentText() || '{}');
@@ -1501,17 +1633,17 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   let pageUrl = (parsed && parsed.optOutPageUrl) || '';
 
   if (!email) {
-    const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-    if (emailMatch) email = emailMatch[0];
+    email = extractFallbackEmail_(text);
   }
   if (email && !sourceUrl && groundedUrls.length > 0) {
     sourceUrl = groundedUrls[0];
   }
   // Only a link that can actually open is kept: a malformed address, or
   // one the search did not cite, is dropped rather than shown.
-  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
-  pageUrl = usableLookupUrl_(pageUrl, groundedUrls);
-  return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl };
+  const upgradeState = { upgraded: false };
+  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls, upgradeState);
+  pageUrl = usableLookupUrl_(pageUrl, groundedUrls, upgradeState);
+  return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl, upgraded: upgradeState.upgraded };
 }
 
 /**
@@ -1565,7 +1697,7 @@ function findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress) {
 
   const code = response.getResponseCode();
   if (code !== 200) {
-    throw new Error('Gemini API returned HTTP ' + code);
+    throw geminiHttpError_(code);
   }
 
   const data = JSON.parse(response.getContentText() || '{}');
@@ -1585,16 +1717,16 @@ function findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress) {
   let sourceUrl = (parsed && parsed.sourceUrl) || '';
 
   if (!email) {
-    const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-    if (emailMatch) email = emailMatch[0];
+    email = extractFallbackEmail_(text);
   }
   if (email && !sourceUrl && groundedUrls.length > 0) {
     sourceUrl = groundedUrls[0];
   }
   // Only a link that can actually open is kept: a malformed address, or
   // one the search did not cite, is dropped rather than shown.
-  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls);
-  return { email: email, sourceUrl: sourceUrl, pageUrl: '' };
+  const upgradeState = { upgraded: false };
+  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls, upgradeState);
+  return { email: email, sourceUrl: sourceUrl, pageUrl: '', upgraded: upgradeState.upgraded };
 }
 
 /**
@@ -1633,7 +1765,7 @@ function identifySenderViaGemini_(apiKey, ocrText) {
 
   const code = response.getResponseCode();
   if (code !== 200) {
-    throw new Error('Gemini API returned HTTP ' + code);
+    throw geminiHttpError_(code);
   }
 
   const data = JSON.parse(response.getContentText() || '{}');
@@ -2344,24 +2476,41 @@ function parseLookupJson_(text) {
 
 
 /**
- * Saved lookup results expire after 7 days: a saved email can go stale
- * (or turn out wrong), and there is no manual correction any more — the
- * add-on never shows a manual email box — so a saved result must
- * re-check itself automatically. A week is the balance: repeat
- * mailpieces from the same sender within a week do not re-query, and a
- * wrong saved result corrects itself within a week. A missing timestamp
- * means the entry predates expiry tracking, so it is treated as expired
- * too.
+ * Saved lookup results expire: a saved email can go stale (or turn
+ * out wrong), and there is no manual correction any more — the add-on
+ * never shows a manual email box — so a saved result must re-check
+ * itself automatically. A found result lasts 7 days: repeat
+ * mailpieces from the same sender within a week do not re-query, and
+ * a wrong saved result corrects itself within a week. A page-only or
+ * not-found result lasts only 24 hours: it cost two searches to learn
+ * nothing, so it is worth remembering for the day — reopening the
+ * same digest card does not burn the quota again — but a company that
+ * publishes an email tomorrow should not wait a week to be found. A
+ * missing timestamp means the entry predates expiry tracking, so it is
+ * treated as expired too.
  */
 const LOOKUP_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const LOOKUP_NEGATIVE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+// Lookup cache entries are small (a few hundred bytes each), but
+// UserProperties caps at 500 KB total, so the store is pruned on
+// every write (see pruneLookupCache_).
+const LOOKUP_CACHE_MAX_ENTRIES = 100;
 
 function getLookupCache_(senderKey) {
   try {
     const raw = PropertiesService.getUserProperties().getProperty(PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey);
     if (!raw) return null;
     const obj = JSON.parse(raw);
-    if (!obj || obj.status !== 'found' || !obj.email) return null;
-    if (!obj.savedAt || (Date.now() - obj.savedAt > LOOKUP_CACHE_MAX_AGE_MS)) return null;
+    if (!obj || !obj.savedAt) return null;
+    const age = Date.now() - obj.savedAt;
+    if (obj.status === 'found') {
+      if (!obj.email || age > LOOKUP_CACHE_MAX_AGE_MS) return null;
+    } else if (obj.status === 'page_only' || obj.status === 'not_found') {
+      if (age > LOOKUP_NEGATIVE_CACHE_MAX_AGE_MS) return null;
+    } else {
+      return null;
+    }
     return obj;
   } catch (err) {
     return null;
@@ -2369,14 +2518,70 @@ function getLookupCache_(senderKey) {
 }
 
 function setLookupCache_(senderKey, result) {
+  pruneLookupCache_();
   try {
     PropertiesService.getUserProperties().setProperty(
       PROP_KEYS.LOOKUP_CACHE_PREFIX + senderKey,
-      JSON.stringify({ status: 'found', email: result.email, sourceUrl: result.sourceUrl, pageUrl: result.pageUrl || '', message: '', cached: false, savedAt: Date.now() })
+      JSON.stringify({ status: result.status, email: result.email || '', sourceUrl: result.sourceUrl || '', pageUrl: result.pageUrl || '', message: '', cached: false, upgraded: !!result.upgraded, savedAt: Date.now() })
     );
   } catch (err) {
     // Cache is best-effort; a failure here must not break the lookup.
   }
+}
+
+/**
+ * Keeps the lookup cache inside UserProperties from growing toward
+ * the 500 KB quota: on every write, expired entries go first, then
+ * the oldest entries, until the store is under LOOKUP_CACHE_MAX_ENTRIES
+ * (so the write that follows still fits under the cap). Only values
+ * that look like a cached lookup — a JSON object with a recognized
+ * status ('found', 'page_only', 'not_found') and a numeric savedAt —
+ * are cache entries and can be pruned. Anything else under the
+ * DU_LOOKUP_ prefix (the saved API key, a future setting) is not a
+ * cache entry and is never touched, whatever its value looks like.
+ * Best-effort — a failure here must not break the lookup.
+ */
+function pruneLookupCache_() {
+  try {
+    const props = PropertiesService.getUserProperties();
+    const all = props.getProperties();
+    const keys = Object.keys(all).filter(function (k) {
+      // Cache entries only: the API key shares the DU_LOOKUP_ prefix
+      // and must never be pruned.
+      return k.indexOf(PROP_KEYS.LOOKUP_CACHE_PREFIX) === 0 && k !== PROP_KEYS.LOOKUP_API_KEY;
+    });
+    const entries = keys.map(function (k) {
+      let savedAt = 0;
+      let status = '';
+      try {
+        const obj = JSON.parse(all[k]);
+        savedAt = (obj && obj.savedAt) || 0;
+        status = (obj && obj.status) || '';
+      } catch (e) { /* not a cache entry */ }
+      return { key: k, savedAt: savedAt, status: status };
+    }).filter(function (e) {
+      // A cache entry is a stored lookup result: a recognized status
+      // and a numeric timestamp. Anything else under the prefix — the
+      // API key, a future setting, a stray value — is not a cache
+      // entry and is never pruned.
+      return (e.status === 'found' || e.status === 'page_only' || e.status === 'not_found') &&
+        typeof e.savedAt === 'number' && e.savedAt > 0;
+    });
+    if (entries.length <= LOOKUP_CACHE_MAX_ENTRIES) return;
+    const now = Date.now();
+    const maxAgeFor = function (status) {
+      return status === 'found' ? LOOKUP_CACHE_MAX_AGE_MS : LOOKUP_NEGATIVE_CACHE_MAX_AGE_MS;
+    };
+    const expired = entries.filter(function (e) {
+      return now - e.savedAt > maxAgeFor(e.status);
+    });
+    expired.forEach(function (e) { props.deleteProperty(e.key); });
+    const remaining = entries.filter(function (e) { return expired.indexOf(e) === -1; });
+    remaining.sort(function (a, b) { return a.savedAt - b.savedAt; });
+    while (remaining.length >= LOOKUP_CACHE_MAX_ENTRIES) {
+      props.deleteProperty(remaining.shift().key);
+    }
+  } catch (err) { /* pruning is best-effort */ }
 }
 
 /* ==========================================================================
@@ -2394,7 +2599,7 @@ function buildNonDigestCard_() {
     .addSection(
       CardService.newCardSection().addWidget(
         CardService.newTextParagraph().setText(
-          'This add-on only works on USPS Informed Delivery daily digest emails (from email.informeddelivery.usps.com or subject starting with "Your Daily Digest").'
+          'This add-on only works on USPS Informed Delivery daily digest emails (from email.informeddelivery.usps.com, or from USPS with a subject starting with "Your Daily Digest").'
         )
       )
     )
@@ -2416,7 +2621,7 @@ function buildHomepageCard_() {
     .addSection(
       CardService.newCardSection().addWidget(
         CardService.newTextParagraph().setText(
-          'Open a USPS Informed Delivery daily digest email (from email.informeddelivery.usps.com or subject starting with "Your Daily Digest") to inspect senders and create opt-out requests.'
+          'Open a USPS Informed Delivery daily digest email (from email.informeddelivery.usps.com, or from USPS with a subject starting with "Your Daily Digest") to inspect senders and create opt-out requests.'
         )
       )
     );
@@ -3580,8 +3785,15 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
           'Found by search, not checked. The add-on did not check this address on the company\'s site.' +
           (result.cached ? ' (from your saved lookups)' : '')
         )
-      )
-      .addWidget(
+      );
+    if (result.upgraded) {
+      section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Note: a link arrived as http:// and was upgraded to https://.'
+        )
+      );
+    }
+    section.addWidget(
         CardService.newTextButton()
           .setText('Open Source Page')
           .setOpenLink(CardService.newOpenLink().setUrl(result.sourceUrl))
@@ -3621,7 +3833,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
   if (result.status === 'page_only') {
     // An opt-out page, no email: an "Open Opt-Out Page" button — the
     // manifest's match-all wildcard covers any company's page.
-    cardBuilder.addSection(CardService.newCardSection()
+    const section = CardService.newCardSection()
       .setHeader('No published email — opt-out page found')
       .addWidget(
         CardService.newTextParagraph().setText(
@@ -3632,7 +3844,15 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
         CardService.newTextButton()
           .setText('Open Opt-Out Page')
           .setOpenLink(CardService.newOpenLink().setUrl(result.pageUrl))
-      ));
+      );
+    if (result.upgraded) {
+      section.addWidget(
+        CardService.newTextParagraph().setText(
+          'Note: a link arrived as http:// and was upgraded to https://.'
+        )
+      );
+    }
+    cardBuilder.addSection(section);
     return result;
   }
 

@@ -146,8 +146,10 @@ stubs.geminiReply = { email: 'help@acme.com', sourceUrl: '', optOutPageUrl: '' }
 r = h.lookupCompanyEmail_('Acme', '');
 check('email with no source page is not offered', r.status === 'not_found');
 
-// No key, no lookup.
+// No key, no lookup. (The previous not_found is cached now, so clear
+// it first — the point here is the missing key, not the cache.)
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
+stubs.userProps.deleteProperty('DU_LOOKUP_acme');
 r = h.lookupCompanyEmail_('Acme', '');
 check('no key returns no_key', r.status === 'no_key');
 
