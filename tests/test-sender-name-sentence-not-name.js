@@ -187,7 +187,7 @@ check('isDoubledName_ fires only on an exact repetition of the whole name',
   h.isDoubledName_('Toys Toys R Us') === false &&
   h.isDoubledName_('') === false);
 stubs.identifyReply = (prompt) => {
-  if (prompt.indexOf('Amazon.com') !== -1) return { companyName: 'Amazon.com' };
+  if (prompt.indexOf('Amazon') !== -1) return { companyName: 'Amazon.com' };
   return { companyName: 'CVS Pharmacy' };
 };
 stubs.ocrText = AMAZON_OCR;
