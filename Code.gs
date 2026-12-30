@@ -1054,14 +1054,14 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // cache. A cached name the envelope print shortened ("NAVY
     // FEDERAL" for Navy Federal Credit Union) is re-identified the
     // same way, so the full name lands without waiting either.
-    var extendedName = cached.matchedSender ? extendSenderNameFromOcrText_(cached.matchedSender, cached.text) : '';
+    var extendedName = cached.matchedSender ? extendSenderNameFromOcrText_(cached.matchedSender, redactOwnDetailsPerLine_(cached.text)) : '';
     if (identifySender && cached.text && (!cached.matchedSender || isShortTokenName_(cached.matchedSender) || isOverlongName_(cached.matchedSender) || nameHasOwnName_(cached.matchedSender) || nameHasSentenceWord_(cached.matchedSender) || isDoubledName_(cached.matchedSender) || extendedName !== cached.matchedSender)) {
       var oldName = cached.matchedSender;
       cached.matchedSender = identifyOcrSender_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameFromReturnAddress_(cached.text);
       if (!cached.matchedSender) cached.matchedSender = senderNameByAddress_(cached.returnAddress);
       if (cached.matchedSender) {
-        cached.matchedSender = extendSenderNameFromOcrText_(cached.matchedSender, cached.text);
+        cached.matchedSender = extendSenderNameFromOcrText_(cached.matchedSender, redactOwnDetailsPerLine_(cached.text));
         if (nameHasOwnName_(cached.matchedSender)) cached.matchedSender = '';
       }
       if (cached.matchedSender) rememberSenderByAddress_(cached.returnAddress, cached.matchedSender);
@@ -1126,7 +1126,7 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
     // for Navy Federal Credit Union — grows back from the full name
     // printed elsewhere on the envelope (the postage indicia).
     if (result.matchedSender) {
-      result.matchedSender = extendSenderNameFromOcrText_(result.matchedSender, result.text);
+      result.matchedSender = extendSenderNameFromOcrText_(result.matchedSender, redactOwnDetailsPerLine_(result.text));
       if (nameHasOwnName_(result.matchedSender)) result.matchedSender = '';
     }
     if (result.matchedSender) rememberSenderByAddress_(result.returnAddress, result.matchedSender);
@@ -2107,14 +2107,35 @@ function redactOwnDetailsFromOcrText_(ocrText) {
   return normalizeWhitespace_(out);
 }
 
+// The sender-name extension reads one OCR line at a time, so the
+// redaction it runs on must keep the line breaks: the whole-text
+// redaction above collapses them (its final normalizeWhitespace_
+// joins every line into one), and on one long line the extension
+// would pick up words from the next block instead — "Navy Federal"
+// would grow to "Navy Federal Po Box" instead of "Navy Federal
+// Credit Union". Redacting line by line removes the user's name and
+// any address parts on the name's own line — the only words the
+// extension can ever pick up — and leaves the other lines, and the
+// sender's own print on them, untouched.
+function redactOwnDetailsPerLine_(ocrText) {
+  return String(ocrText || '').split(/\r?\n/).map(function (line) {
+    return redactOwnDetailsFromOcrText_(line);
+  }).join('\n');
+}
+
 /**
  * Names the sender of one envelope scan via Gemini, or '' when the key,
  * name, or address is not saved or the call fails. A failed
  * identification must not break the OCR tap — the card asks the user
  * for the company name instead. The app tries to remove the saved name and address
  * from the OCR text before it is sent (see
- * redactOwnDetailsFromOcrText_); the full text is still used locally
- * below, to grow a shortened name back from the envelope print.
+ * redactOwnDetailsFromOcrText_); the redacted text is used locally
+ * below too, to grow a shortened name back from the envelope print —
+ * the sender's own print is never the user's details, so the growth
+ * still works, and the user's name can never join the name. The
+ * extension reads one line at a time, so it gets the per-line
+ * redaction (redactOwnDetailsPerLine_), which keeps the line breaks
+ * the whole-text redaction collapses.
  *
  * @param {string} ocrText
  * @return {string} The company name, or ''.
@@ -2128,7 +2149,7 @@ function identifyOcrSender_(ocrText) {
     // Gemini shortens some names ("NAVY FEDERAL" for Navy Federal
     // Credit Union) — the full name is printed elsewhere on the
     // envelope, so grow it back before the guards below.
-    const extended = extendSenderNameFromOcrText_(name, ocrText);
+    const extended = extendSenderNameFromOcrText_(name, redactOwnDetailsPerLine_(ocrText));
     // A one-token name of three letters or fewer is a fragment, not
     // a name — see isShortTokenName_. A name containing the user's
     // own name is the recipient read as the sender.
