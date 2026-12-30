@@ -44,7 +44,7 @@ check('lookup email is shown as text',
   text.indexOf('privacy@capitalone.com') !== -1);
 check('lookup source page is a button, not plain text',
   !!allWidgets(card).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://www.capitalone.com/contact') &&
-  text.indexOf('https://www.capitalone.com/contact') === -1);
+  text.indexOf('/contact') === -1);
 check('lookup warns before the Use This Email button',
   text.indexOf("Check this address on the company's site first.") !== -1 &&
   text.indexOf("Check this address on the company's site first.") < text.indexOf('Use This Email'));
