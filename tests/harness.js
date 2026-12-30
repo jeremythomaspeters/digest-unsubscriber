@@ -333,6 +333,7 @@ module.exports = {
   identifyOcrSender_,
   geminiCallReady_,
   redactOwnDetailsFromOcrText_,
+  redactOwnDetailsPerLine_,
   getUserProfile_,
   isShortTokenName_,
   isOverlongName_,

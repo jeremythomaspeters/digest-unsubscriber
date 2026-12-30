@@ -123,6 +123,25 @@ check('a duplicate word is never appended',
 check('the full-name growth still works',
   h.extendSenderNameFromOcrText_('Navy Federal', NAVY_FEDERAL_OCR) === 'Navy Federal Credit Union');
 
+// The user's own name never grows a sender name: the Dec 26 digest's
+// second Amazon piece read "Amazon.com Jeremy Peters" in the live
+// add-on — the extension ran on the full OCR text, and the delivery
+// address sits in it. The extension now runs on the text with the
+// user's details removed, the same redaction the Gemini calls already
+// get — and the sender's own print is never the user's details, so
+// Navy Federal still grows back to its full name.
+check('extension on redacted text never grows the user\'s name',
+  h.extendSenderNameFromOcrText_('Amazon.com', h.redactOwnDetailsPerLine_('Amazon.com ALEX MORGAN\n123 MAIN ST APT 4 SPRINGFIELD IL 62701')) === 'Amazon.com' &&
+  h.extendSenderNameFromOcrText_('Amazon.com', 'Amazon.com ALEX MORGAN') === 'Amazon.com Alex Morgan' &&
+  h.extendSenderNameFromOcrText_('Navy Federal', h.redactOwnDetailsPerLine_(NAVY_FEDERAL_OCR)) === 'Navy Federal Credit Union');
+
+// Identification itself never returns the user's name grown onto the
+// sender, either: Gemini says "Amazon.com", and the extension used to
+// run on the full text after it.
+stubs.identifyReply = () => ({ companyName: 'Amazon.com' });
+check('identification never returns the user\'s name grown onto the sender',
+  h.identifyOcrSender_('Amazon.com ALEX MORGAN\n123 MAIN ST APT 4 SPRINGFIELD IL 62701') === 'Amazon.com');
+
 // End to end, fresh scan: Gemini returns "CVS Pharmacy" (as live), and
 // the name stays exactly that through BOTH extension passes —
 // identifyOcrSender_ and the fresh path of ocrScanByFilename_.
