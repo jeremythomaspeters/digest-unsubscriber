@@ -789,9 +789,11 @@ function extractCidToFilenameMap_(rawContent) {
  * on the Registries card.
  * First-Class is a class too, not a junk flag: a Presorted First-Class
  * indicia ("PRESORTED FIRST-CLASS", "PRSRT FIRST-CLASS", "PRE-SORTED
- * FIRST CLASS", "FIRST-CLASS MAIL" on a single piece, or "IMI
- * FIRST-CLASS" on an information-based indicia — PC Postage, as on the
- * Dec 26 Amazon scans) reads "First-Class Mail". It is never a reason:
+ * FIRST CLASS", "FIRST-CLASS MAIL" on a single piece, "Presort First
+ * Class" with no -ED, "FIRST CLASS PRESORTED", "First Class U.S.
+ * Postage", or "IMI FIRST-CLASS" on an information-based indicia —
+ * PC Postage, as on the Dec 26 Amazon scans) reads "First-Class
+ * Mail". It is never a reason:
  * First-Class is not marketing mail, so the Presorted First-Class guard
  * still keeps it out of the junk decision. mailClass is the single label
  * the card shows — the junk reasons joined when there are any, else
@@ -805,7 +807,7 @@ function detectJunkIndicia_(text) {
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
   const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST|MARKETING\s+MAIL|PRSR?T\s+MKTG?)\b/i.test(source);
   const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
-  const isPresortedFirstClass = /\b(?:PRE-?SORTED\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+MAIL)\b/i.test(source);
+  const isPresortedFirstClass = /\b(?:PRE-?SORT(?:ED)?\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+(?:MAIL|PRESORTED|U\.?S\.?\s+POSTAGE))\b/i.test(source);
 
   const reasons = [];
   if (isPrstStd && !isPresortedFirstClass) {

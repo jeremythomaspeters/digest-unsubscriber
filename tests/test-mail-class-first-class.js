@@ -22,6 +22,11 @@
 // reads "PRESORTED STANDARD" — not First-Class — so it is USPS
 // Marketing Mail. The Dec 18 digest names its scan "Capital One" via a
 // campaign FROM heading, so the named-scan class read is exercised too.
+// Dec 29, 2026: three more First-Class wordings from the user's
+// reopened May–July digests — "Presort First Class" (NALC, Jul 2),
+// "FIRST CLASS PRESORTED" (Xfinity, Jun 1), "First Class U.S.
+// Postage" (Navy Federal, May 9) — none matched, so those cards
+// showed no class line. The match now covers them.
 // Run with: node tests/test-mail-class-first-class.js
 const h = require('./harness');
 const { check, finish, allText, stubs } = h;
@@ -238,6 +243,9 @@ const FIRST_CLASS_VARIANTS = [
   'PRESORTED FIRST CLASS MAIL',
   'FIRST-CLASS MAIL',
   'US POSTAGE IMI FIRST-CLASS FROM 91335 12/21/2026 Stamps.com',
+  'Presort First Class US Postage PAID Southern, MD Permit # 139',
+  'FIRST CLASS PRESORTED U.S. POSTAGE PAID PERMIT NO. 1415 MAILED FROM 33431',
+  'First Class U.S. Postage PAID Permit # 467 Pensacola, FL',
 ];
 let variantsOk = true;
 for (let i = 0; i < FIRST_CLASS_VARIANTS.length; i++) {
@@ -245,6 +253,15 @@ for (let i = 0; i < FIRST_CLASS_VARIANTS.length; i++) {
   if (d.mailClass !== 'First-Class Mail' || d.isJunk !== false || d.isPrstStd !== false) variantsOk = false;
 }
 check('every First-Class indicia variant reads "First-Class Mail", never junk', variantsOk);
+check('"Presort First Class" (NALC, Jul 2 digest) reads "First-Class Mail"',
+  h.detectJunkIndicia_('Presort First Class US Postage PAID Southern, MD Permit # 139').mailClass === 'First-Class Mail' &&
+  h.detectJunkIndicia_('Presort First Class US Postage PAID Southern, MD Permit # 139').isJunk === false);
+check('"FIRST CLASS PRESORTED" (Xfinity, Jun 1 digest) reads "First-Class Mail"',
+  h.detectJunkIndicia_('FIRST CLASS PRESORTED U.S. POSTAGE PAID PERMIT NO. 1415 MAILED FROM 33431').mailClass === 'First-Class Mail' &&
+  h.detectJunkIndicia_('FIRST CLASS PRESORTED U.S. POSTAGE PAID PERMIT NO. 1415 MAILED FROM 33431').isJunk === false);
+check('"First Class U.S. Postage" (Navy Federal, May 9 digest) reads "First-Class Mail"',
+  h.detectJunkIndicia_('First Class U.S. Postage PAID Permit # 467 Pensacola, FL').mailClass === 'First-Class Mail' &&
+  h.detectJunkIndicia_('First Class U.S. Postage PAID Permit # 467 Pensacola, FL').isJunk === false);
 check('"PRESORTED STANDARD" still reads "USPS Marketing Mail"',
   h.detectJunkIndicia_('PRESORTED STANDARD\nU.S. POSTAGE PAID').mailClass === 'USPS Marketing Mail' &&
   h.detectJunkIndicia_('PRESORTED STANDARD\nU.S. POSTAGE PAID').isJunk === true);
