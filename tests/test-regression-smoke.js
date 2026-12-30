@@ -47,15 +47,15 @@ check('key saved: status says key saved',
   lookup.widgets.some((w) => w.kind === 'textParagraph' && w.text.indexOf('Status: key saved.') !== -1));
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
 
-// Registries menu: four registries, including DirectMail.com.
+// Registries menu: four registries, including the National Do Not Mail List.
 const resp = h.handleOpenRegistriesCard({});
 const pushed = resp.navigation.pushed;
 const regSec = pushed.sections.find((s) => s.header === 'Registries (One Registration Reaches Many Senders)');
 const labels = regSec.widgets.filter((w) => w.kind === 'decoratedText').map((w) => w.topLabel);
 check('registries menu lists 4 entries', labels.length === 4);
-check('registries menu includes DirectMail.com', labels.includes('DirectMail.com'));
-check('DirectMail.com opens the mail preference URL',
-  regSec.widgets.some((w) => w.topLabel === 'DirectMail.com' && w.button && w.button.openLink.url === 'https://www.directmail.com/mail_preference/'));
+check('registries menu includes National Do Not Mail List', labels.includes('National Do Not Mail List'));
+check('National Do Not Mail List opens the mail preference URL',
+  regSec.widgets.some((w) => w.topLabel === 'National Do Not Mail List' && w.button && w.button.openLink.url === 'https://www.directmail.com/mail_preference/'));
 
 // The "How mail opt-outs work" banner and the timing note are one
 // combined paragraph now: no federal registry, the four registries

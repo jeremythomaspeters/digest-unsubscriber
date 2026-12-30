@@ -52,9 +52,9 @@ const REGISTRIES = [
     description: 'Free, per-company catalog opt-outs.'
   },
   {
-    name: 'DirectMail.com',
+    name: 'National Do Not Mail List',
     url: 'https://www.directmail.com/mail_preference/',
-    description: 'National Do Not Mail List — removes you from lists DirectMail.com resells (online form only; not forwarded to other sources).'
+    description: 'Removes you from lists DirectMail.com resells (online form only; not forwarded to other sources).'
   }
 ];
 
