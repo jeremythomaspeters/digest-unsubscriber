@@ -96,7 +96,7 @@ const pageOnlyCard = h.buildSenderOptOutCard_({
 check('page-only card links the opt-out page as a button',
   !!allWidgets(pageOnlyCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/'));
 check('page-only card shows no page address as plain text',
-  allText(pageOnlyCard).indexOf('https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/') === -1);
+  allText(pageOnlyCard).indexOf('unsubscribe-from-emails') === -1);
 check('page-only card hides the manual email box',
   !allWidgets(pageOnlyCard).some((w) => w.kind === 'textInput' && w.fieldName === 'customRecipientEmail'));
 
