@@ -395,9 +395,13 @@ function looksLikeTrackingNumber_(text) {
  * - Separate real envelope scans from ads by filename:
  *   KEEP `<serial>-0NN.jpg` (real scan, e.g. -066, -067, -058, -068; never key on -068);
  *   DROP `mailer-<campaignid>.jpg` and `content-<campaignid>.jpg` (advertiser art).
- * - Mail-class label: "USPS Marketing Mail" if the indicia says "PRST STD",
- *   "Nonprofit" for a nonprofit indicia ("Non Profit Org" / "Non-Profit" —
- *   nonprofit mail is a subclass of Marketing Mail); addressing to
+ * - Mail-class label: the piece's class from detectJunkIndicia_ —
+ *   "USPS Marketing Mail" for "PRST STD", "Nonprofit" for a nonprofit
+ *   indicia ("Non Profit Org" / "Non-Profit" — nonprofit mail is a
+ *   subclass of Marketing Mail), "First-Class Mail", "Priority Mail",
+ *   "Priority Mail Express", "USPS Ground Advantage", "Media Mail",
+ *   "Library Mail", "Bound Printed Matter", "Parcel Select",
+ *   "USPS Connect Local", "Periodicals"; addressing to
  *   "or Current Resident" adds no label. Do NOT flag "Presorted First-Class".
  *
  * @param {string} html
@@ -803,6 +807,36 @@ function extractCidToFilenameMap_(rawContent) {
  * still keeps it out of the junk decision. mailClass is the single label
  * the card shows — the junk reasons joined when there are any, else
  * "First-Class Mail", else ''.
+ * Two more First-Class readings: "FCM" (USPS's abbreviation in postage
+ * evidence, "FCM LETTER" on an IMI block) and a bare "FIRST-CLASS" in
+ * the indicia, as on an IMI block where it prints vertically apart from
+ * "US POSTAGE" (Dec 31, 2026: AEP Energy scan) — the bare form needs
+ * "US POSTAGE" in the text too, so a slogan does not flag. Certified
+ * Mail ("CERTIFIED MAIL" banner) is a service on First-Class or
+ * Priority Mail, not a class of its own: a certified piece reads its
+ * class plus "Certified Mail", e.g. "First-Class Mail; Certified Mail"
+ * (Dec 31, 2026: Embrace Dermatology scan, "FCM LETTER").
+ * The remaining classes read from their DMM 202.3 basic markings, as
+ * labels, never junk reasons: "Priority Mail Express" ("PRIORITY MAIL
+ * EXPRESS", 202.3.3.1; "EXPRESS MAIL" is the pre-2013 name),
+ * "Priority Mail" ("PRIORITY MAIL", 202.3.3.2), "USPS Ground Advantage"
+ * ("USPS GROUND ADVANTAGE", 202.3.6.1), "Parcel Select",
+ * "USPS Connect Local", "Bound Printed Matter" ("BOUND PRINTED MATTER"
+ * or "BPM", 202.3.7.4), "Media Mail" and "Library Mail" (202.3.7.1),
+ * and "Periodicals" ("Periodicals Postage Paid at..." or the word
+ * "Periodicals", DMM 207.3.6.2). One piece, one class: the first match
+ * wins in that order — "PRIORITY MAIL EXPRESS" contains "PRIORITY
+ * MAIL", so Express is checked first. Heavy Printed Matter is a
+ * Marketing Mail price (202.3.5.1a.6-7, July 12, 2026), so it reads as
+ * its class: "USPS Marketing Mail", and "Nonprofit Heavy Printed
+ * Matter" reads "Nonprofit". A Periodicals host can carry an enclosure
+ * marking ("First-Class Mail Enclosed", "USPS Marketing Mail Enclosed")
+ * for the enclosure, not the host, so those phrases are stripped before
+ * the class is read and the host reads as Periodicals. Not covered:
+ * Alaska Bypass Service (its DMM 202.3.7.6 marking section was deleted
+ * July 2025 and no verified wording for the piece was found) and the
+ * international classes (their US markings appear on outbound mail;
+ * inbound mail bears foreign postage).
  *
  * @param {string} text
  * @return {Object}
@@ -810,21 +844,89 @@ function extractCidToFilenameMap_(rawContent) {
 function detectJunkIndicia_(text) {
   const source = String(text || '');
   const isCurrentResident = /\bor\s+current\s+resident\b/i.test(source);
-  const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST|MARKETING\s+MAIL|PRSR?T\s+MKTG?)\b/i.test(source);
-  const isNonprofit = /\bNON[\s-]?PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(source);
-  const isPresortedFirstClass = /\b(?:PRE-?SORT(?:ED)?\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+(?:MAIL|PRESORTED|U\.?S\.?\s+POSTAGE))\b/i.test(source);
+  // A Periodicals host can carry an enclosure marking ("First-Class Mail
+  // Enclosed", "USPS Marketing Mail Enclosed") for the enclosure, not
+  // the host: run the class detection on the text with those phrases
+  // removed, so the host reads as Periodicals, not as the enclosure's
+  // class (DMM 207.3.6.2: the Periodicals imprint is "Periodicals
+  // Postage Paid at..." or the word "Periodicals").
+  const isPeriodicals = /\bPERIODICALS\b/i.test(source);
+  const detectionSource = isPeriodicals
+    ? source.replace(/\b(?:FIRST[- ]?CLASS|USPS\s+MARKETING)\s+MAIL\s+ENCLOSED\b/gi, '')
+    : source;
+  const isPrstStd = /\b(?:PRSR?T\s*ST[DO]|PRESORTED\s+STANDARD|STD\s+PRST|MARKETING\s+MAIL|PRSR?T\s+MKTG?)\b/i.test(detectionSource);
+  const isNonprofit = /\bNON[\s-]*PROFIT\s+ORG(?:ANIZATION)?\b|\bNON-PROFIT\b/i.test(detectionSource);
+  // Heavy Printed Matter is a Marketing Mail price (DMM 202.3.5.1a.6-7,
+  // July 12, 2026), so it reads as its class: "USPS Marketing Mail",
+  // and "Nonprofit Heavy Printed Matter" reads "Nonprofit".
+  const isNonprofitHpm = /\bNON[-\s]?PROFIT\s+(?:HEAVY\s+PRINTED\s+MATTER|HPM)\b/i.test(detectionSource);
+  const isHpm = /\bHEAVY\s+PRINTED\s+MATTER\b|\bHPM\b/i.test(detectionSource);
+  const isPresortedFirstClass = /\b(?:PRE-?SORT(?:ED)?\s+FIRST[- ]?CLASS|PRSR?T\s+FIRST[- ]?CLASS|IMI\s+FIRST[- ]?CLASS|FIRST[- ]?CLASS\s+(?:MAIL|PRESORTED|U\.?S\.?\s+POSTAGE))\b/i.test(detectionSource);
+  // First-Class beyond the presorted indicia: "FCM" is USPS's own
+  // abbreviation in postage evidence ("FCM LETTER" on an IMI/PC Postage
+  // block), and a bare "FIRST-CLASS" in the indicia — as on an IMI block
+  // where it prints vertically, apart from "US POSTAGE" — reads
+  // First-Class too. The bare form needs "US POSTAGE" in the text as
+  // well, so a "first-class" slogan on other mail does not flag.
+  const isFirstClass = isPresortedFirstClass ||
+    /\bFCM\b/i.test(detectionSource) ||
+    (/\bFIRST[\s-]*CLASS\b/i.test(detectionSource) && /\bU\.?S\.?\s+POSTAGE\b/i.test(detectionSource));
+  // Certified Mail is a service on First-Class (or Priority) Mail, not
+  // a junk reason: a certified piece is labelled with its class and the
+  // service, e.g. "First-Class Mail; Certified Mail".
+  const isCertified = /\bCERTIFIED\s+MAIL\b/i.test(detectionSource);
+  // The remaining classes, by their DMM 202.3 basic markings:
+  // "Priority Mail Express" (3.3.1; "Express Mail" is the pre-2013
+  // name), "Priority Mail" (3.3.2), "USPS Ground Advantage" (3.6.1),
+  // "Parcel Select", "USPS Connect Local", "Bound Printed Matter"
+  // ("BOUND PRINTED MATTER" or "BPM", 3.7.4), "Media Mail" and
+  // "Library Mail" (3.7.1). "PARCEL SELECT LIGHTWEIGHT" reads as
+  // Parcel Select; "USPS CONNECT LOCAL MAIL" reads as USPS Connect
+  // Local; a bare "GROUND ADVANTAGE" reads as USPS Ground Advantage
+  // (the "USPS" is often the eagle logo, which OCR does not read).
+  const isPriorityMailExpress = /\bPRIORITY\s+MAIL\s+EXPRESS\b|\bEXPRESS\s+MAIL\b/i.test(detectionSource);
+  const isPriorityMail = /\bPRIORITY\s+MAIL\b/i.test(detectionSource) && !isPriorityMailExpress;
+  const isGroundAdvantage = /\b(?:USPS\s+)?GROUND\s+ADVANTAGE\b/i.test(detectionSource);
+  const isMediaMail = /\bMEDIA\s+MAIL\b/i.test(detectionSource);
+  const isLibraryMail = /\bLIBRARY\s+MAIL\b/i.test(detectionSource);
+  const isBoundPrintedMatter = /\bBOUND\s+PRINTED\s+MATTER\b|\bBPM\b/i.test(detectionSource);
+  const isParcelSelect = /\bPARCEL\s+SELECT\b/i.test(detectionSource);
+  const isConnectLocal = /\bUSPS\s+CONNECT\s+LOCAL\b/i.test(detectionSource);
 
   const reasons = [];
   if (isPrstStd && !isPresortedFirstClass) {
     reasons.push('USPS Marketing Mail');
   }
-  if (isNonprofit && !isPresortedFirstClass) {
+  if ((isNonprofit || isNonprofitHpm) && !isPresortedFirstClass) {
     reasons.push('Nonprofit');
   }
+  // One piece, one class: the HPM marking only adds "USPS Marketing Mail"
+  // when no other signal already says so — a Nonprofit indicia with a
+  // separate HEAVY PRINTED MATTER marking is Nonprofit, and a PRST STD
+  // indicia already carries the Marketing label, so neither may push a
+  // second one.
+  if (isHpm && !isNonprofit && !isNonprofitHpm && !isPrstStd && !isPresortedFirstClass) {
+    reasons.push('USPS Marketing Mail');
+  }
 
-  const mailClass = reasons.length > 0
-    ? reasons.join('; ')
-    : (isPresortedFirstClass ? 'First-Class Mail' : '');
+  const classParts = reasons.slice();
+  if (reasons.length === 0) {
+    // One piece, one class: first match wins, most specific first.
+    // ("PRIORITY MAIL EXPRESS" contains "PRIORITY MAIL", so Express is
+    // checked first — and isPriorityMail already excludes it.)
+    if (isPriorityMailExpress) classParts.push('Priority Mail Express');
+    else if (isPriorityMail) classParts.push('Priority Mail');
+    else if (isGroundAdvantage) classParts.push('USPS Ground Advantage');
+    else if (isMediaMail) classParts.push('Media Mail');
+    else if (isLibraryMail) classParts.push('Library Mail');
+    else if (isBoundPrintedMatter) classParts.push('Bound Printed Matter');
+    else if (isParcelSelect) classParts.push('Parcel Select');
+    else if (isConnectLocal) classParts.push('USPS Connect Local');
+    else if (isPeriodicals) classParts.push('Periodicals');
+    else if (isFirstClass) classParts.push('First-Class Mail');
+  }
+  if (isCertified) classParts.push('Certified Mail');
+  const mailClass = classParts.join('; ');
 
   return {
     isJunk: reasons.length > 0,
@@ -832,6 +934,16 @@ function detectJunkIndicia_(text) {
     isPrstStd: isPrstStd,
     isNonprofit: isNonprofit,
     isPresortedFirstClass: isPresortedFirstClass,
+    isCertified: isCertified,
+    isPriorityMailExpress: isPriorityMailExpress,
+    isPriorityMail: isPriorityMail,
+    isGroundAdvantage: isGroundAdvantage,
+    isMediaMail: isMediaMail,
+    isLibraryMail: isLibraryMail,
+    isBoundPrintedMatter: isBoundPrintedMatter,
+    isParcelSelect: isParcelSelect,
+    isConnectLocal: isConnectLocal,
+    isPeriodicals: isPeriodicals,
     reasons: reasons,
     mailClass: mailClass
   };
@@ -2863,8 +2975,13 @@ function buildDigestCard_(digestData, messageMeta) {
         );
       }
 
-      // Mail-class label: "USPS Marketing Mail", "Nonprofit", or
-      // "First-Class Mail" (DMM 243.3.1.1 / 604.5.3.5a) as plain text —
+      // Mail-class label: the piece's class as plain text —
+      // "USPS Marketing Mail", "Nonprofit", "First-Class Mail",
+      // "Priority Mail", "Priority Mail Express", "USPS Ground Advantage",
+      // "Media Mail", "Library Mail", "Bound Printed Matter",
+      // "Parcel Select", "USPS Connect Local", "Periodicals", with
+      // "; Certified Mail" appended when certified
+      // (DMM 202.3 / 243.3.1.1 / 604.5.3.5a) —
       // no JUNK indicator. Every real scan carries one when the indicia
       // could be read, from the digest text or the scan; a piece with no
       // label (e.g. addressed only to "or Current Resident") shows no
