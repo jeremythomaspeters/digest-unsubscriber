@@ -26,6 +26,7 @@ stubs.fakeMessage = {
   getAttachments: () => [
     { getName: () => '1024384065-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1031584434-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1031584435-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1024494624-036.jpg', copyBlob: () => ({}) },
   ],
 };
@@ -51,6 +52,21 @@ check('ambulance scan: "or Current Resident" adds no label reason',
   r.junkReasons.indexOf('Addressed to "or Current Resident"') === -1);
 check('ambulance scan: sender identified from the OCR text',
   r.matchedSender === 'Community Ambulance Association of Springfield');
+
+// Dec 31, 2026: the Ambler ambulance envelope prints the same indicia
+// as a permit box ("NON-PROFIT ORG / U.S. POSTAGE PAID") — the real
+// scan (1031584434-036.jpg) still showed no Nonprofit label in the app,
+// while this text labels fine, so the gap is the OCR text the app
+// stored, not the detector. The spaced-hyphen misread ("NON - PROFIT
+// ORG") is hardened too.
+const AMBLER_AMBULANCE_OCR = 'COMMUNITY AMBULANCE\nASSOCIATION OF AMBLER\n1414 E. BUTLER PIKE - PO BOX 119\nAMBLER, PA 19002\nNON-PROFIT ORG\nU.S. POSTAGE PAID\nMS JANE DOE\nOr Current Resident\n123 MAIN ST # 4\nSPRINGFIELD, IL 62701-1234';
+stubs.ocrText = AMBLER_AMBULANCE_OCR;
+r = h.ocrScanByFilename_('msg-np-ambler', '1031584435-036.jpg', true);
+check('Ambler ambulance scan: "NON-PROFIT ORG" permit box is labelled Nonprofit',
+  r.isJunk === true && r.isNonprofit === true &&
+  r.junkReasons.indexOf('Nonprofit') !== -1);
+check('"NON - PROFIT ORG" (spaced hyphen) is labelled Nonprofit',
+  h.detectJunkIndicia_('NON - PROFIT ORG\nU.S. POSTAGE PAID').mailClass === 'Nonprofit');
 
 stubs.ocrText = 'First National Bank\nP.O. Box 1500, Wilmington, DE 19899\nNon Profit Org\nU.S. POSTAGE PAID\nPRESORTED FIRST-CLASS';
 r = h.ocrScanByFilename_('msg-np-3', '1024494624-036.jpg', true);

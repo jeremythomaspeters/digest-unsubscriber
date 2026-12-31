@@ -53,6 +53,8 @@ stubs.fakeMessage = {
     { getName: () => '1014406225-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1014418831-036.jpg', copyBlob: () => ({}) },
     { getName: () => '1006899445-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1012736264-036.jpg', copyBlob: () => ({}) },
+    { getName: () => '1011482571-036.jpg', copyBlob: () => ({}) },
   ],
 };
 
@@ -246,6 +248,7 @@ const FIRST_CLASS_VARIANTS = [
   'Presort First Class US Postage PAID Southern, MD Permit # 139',
   'FIRST CLASS PRESORTED U.S. POSTAGE PAID PERMIT NO. 1415 MAILED FROM 33431',
   'First Class U.S. Postage PAID Permit # 467 Pensacola, FL',
+  'FCM LETTER',
 ];
 let variantsOk = true;
 for (let i = 0; i < FIRST_CLASS_VARIANTS.length; i++) {
@@ -391,5 +394,70 @@ r = h.ocrScanByFilename_('msg-mc-cache-1', '1006899445-036.jpg', false);
 check('a stale cached entry re-derives "USPS Marketing Mail" from its cached text',
   r.mailClass === 'USPS Marketing Mail' && r.isJunk === true && r.fromCache === true &&
   h.getOcrCache_('msg-mc-cache-1', '1006899445-036.jpg').mailClass === 'USPS Marketing Mail');
+
+// Dec 31, 2026: the AEP Energy IMI block prints "FIRST-CLASS" vertically,
+// apart from "US POSTAGE" — Drive OCR linearizes it onto its own line, so
+// the bare form plus "US POSTAGE" reads First-Class. A "first-class"
+// slogan with no "US POSTAGE" does not flag.
+const AEP_OCR = [
+  'AEP Energy',
+  'PO Box 340',
+  'Zelienople, PA 16063-2300',
+  'US POSTAGE',
+  'FIRST-CLASS',
+  'ZIP 17815',
+  '$ 000.78',
+  '02 7P',
+  '0008038474 AUG 05 2026',
+  'Alex Morgan',
+  'Apt 4',
+  '123 Main St',
+  'Springfield IL 62701-1234',
+].join('\n');
+stubs.ocrText = AEP_OCR;
+r = h.ocrScanByFilename_('msg-mc-aep', '1012736264-036.jpg', true);
+check('AEP Energy scan reads "First-Class Mail" (vertical FIRST-CLASS indicia)',
+  r.mailClass === 'First-Class Mail' && r.isJunk === false);
+check('a bare "FIRST-CLASS" with no "US POSTAGE" does not flag',
+  h.detectJunkIndicia_('First-class service, second to none').mailClass === '');
+
+// Dec 31, 2026: the Embrace Dermatology piece is Certified Mail — the
+// banner reads "CERTIFIED MAIL" and the postage block "FCM LETTER".
+// Certified is a service on First-Class Mail, not a class of its own:
+// the piece reads its class plus "Certified Mail".
+const EMBRACE_OCR = [
+  'CERTIFIED MAIL',
+  '9589 0710 5270 3756 2584 54',
+  'Retail',
+  'U.S. POSTAGE PAID',
+  'FCM LETTER',
+  'SPRING HOUSE, PA 19477',
+  'JUL 31, 2026',
+  '$11.02',
+  'Embrace Dermatology & Aesthetics',
+  '123 Chestnut Street Suite 300',
+  'Philadelphia, PA 19106',
+  'Alex Morgan',
+  'Apt 4',
+  '123 Main St',
+  'Springfield IL 62701-1234',
+].join('\n');
+check('"FCM LETTER" alone reads "First-Class Mail"',
+  h.detectJunkIndicia_('FCM LETTER').mailClass === 'First-Class Mail');
+check('"CERTIFIED MAIL" alone reads "Certified Mail"',
+  h.detectJunkIndicia_('CERTIFIED MAIL').mailClass === 'Certified Mail' &&
+  h.detectJunkIndicia_('CERTIFIED MAIL').isCertified === true);
+stubs.ocrText = EMBRACE_OCR;
+r = h.ocrScanByFilename_('msg-mc-embrace', '1011482571-036.jpg', true);
+check('Embrace scan reads "First-Class Mail; Certified Mail" (FCM + CERTIFIED MAIL)',
+  r.mailClass === 'First-Class Mail; Certified Mail' && r.isJunk === false);
+stubs.ocrText = EMBRACE_OCR;
+card = cardFor('msg-mc-card-embrace', {
+  senderName: 'Embrace Dermatology & Aesthetics', isRealScan: true, hasExplicitSender: true,
+  scanFilename: '1011482571-036.jpg', imageDataUrl: '', returnAddress: '123 Chestnut Street Suite 300, Philadelphia, PA 19106',
+  isJunk: false, isCurrentResident: false, isPrstStd: false, isNonprofit: false, junkReasons: [], mailClass: '',
+});
+check('digest card shows "First-Class Mail; Certified Mail." for the Embrace piece, from the OCR text alone',
+  allText(card).indexOf('First-Class Mail; Certified Mail.') !== -1);
 
 finish('every real scan shows its mail class');
