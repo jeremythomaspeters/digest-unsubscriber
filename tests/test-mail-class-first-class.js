@@ -37,7 +37,7 @@ stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 
 stubs.identifyReply = (prompt) => {
   if (prompt.indexOf('Monitor Data') !== -1) return { companyName: 'Monitor Data Corporation' };
-  if (prompt.indexOf('Amazon.com') !== -1) return { companyName: 'Amazon.com' };
+  if (prompt.indexOf('Amazon') !== -1) return { companyName: 'Amazon.com' };
   if (prompt.indexOf('CAPITAL ONE') !== -1) return { companyName: 'Capital One' };
   if (prompt.indexOf('PENNDOT') !== -1) return { companyName: 'Pennsylvania Department of Transportation' };
   if (prompt.indexOf('NAVY FEDERAL') !== -1) return { companyName: 'Navy Federal Credit Union' };

@@ -175,7 +175,7 @@ global.UrlFetchApp = {
   fetch: (url, options) => {
     urlFetchCalls.push(String(url));
     urlFetchOptions.push(options || {});
-    if (String(url).indexOf('generativelanguage.googleapis.com') !== -1) {
+    if (String(url).indexOf('/v1beta/models/') !== -1) {
       geminiCalls++;
       // Sender identification (OCR text -> company name) and the email
       // lookup share the Gemini endpoint: route by the prompt. The

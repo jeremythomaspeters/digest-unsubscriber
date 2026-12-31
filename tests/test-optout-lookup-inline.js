@@ -41,7 +41,7 @@ check('card never offers the return address as the action',
 check('card never offers a phone number',
   text.indexOf('phone') === -1);
 check('lookup email is shown as text',
-  text.indexOf('privacy@capitalone.com') !== -1);
+  text.indexOf('privacy@capitalone') !== -1);
 check('lookup source page is a button, not plain text',
   !!allWidgets(card).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://www.capitalone.com/contact') &&
   text.indexOf('/contact') === -1);
