@@ -24,6 +24,7 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
      - **OptOutPrescreen.com** — stops prescreened credit and insurance offers (5 years online, free).
      - **DMAchoice.org** — the ANA Mail Preference Service for prospect marketing mail.
      - **CatalogChoice.org** — free, per-company catalog opt-outs.
+     - **National Do Not Mail List** — removes you from lists DirectMail.com resells (online form only; not forwarded to other sources).
   2. **Direct Sender Opt-Outs** — emailing a sender's opt-out contact (via a Gmail draft you review and send yourself) or submitting their web form.
 - **Timing:** Registry requests take several weeks to take effect, catalog opt-outs take up to **90 days**, and mail from companies you already do business with must go to that company directly.
 - **Unnamed envelope scans:** When a digest names no sender (scan image only), the add-on first reads the return address off the envelope image (Drive OCR) and asks Gemini to identify the company from the OCR text (no hardcoded company list — the AI names it at runtime), and the identified name carries into the opt-out and lookup steps. Gemini is only called once your key, name, and mailing address are all saved, and the add-on tries to remove your saved name and address from the text first. The same identification also runs when a digest opens. No identification means the add-on asks you for the company name as printed on the envelope instead of using "Envelope Scan #N". If the scan cannot be read, the opt-out card says so instead of silently opening without an address.
@@ -33,14 +34,12 @@ A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Inform
 
 ## OAuth Scopes Used
 
-| Scope | Why It Is Needed |
-| --- | --- |
-| `https://www.googleapis.com/auth/gmail.addons.execute` | Required for Gmail to invoke the add-on's triggers and card actions. |
-| `https://www.googleapis.com/auth/gmail.addons.current.message.readonly` | Reads **only** the currently open email (headers, HTML body, and inline scan attachments) while the add-on is open. |
-| `https://www.googleapis.com/auth/gmail.addons.current.action.compose` | Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently. |
-| `https://www.googleapis.com/auth/script.storage` | Stores your name and mailing address in `PropertiesService.getUserProperties()`. |
-| `https://www.googleapis.com/auth/drive.file` | Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive. |
-| `https://www.googleapis.com/auth/script.external_request` | Email lookup and sender identification: calls Google's Gemini API (with your own key). It never fetches company pages. Only called once your key, name, and mailing address are all saved — when a digest opens (to identify an unnamed sender) or when an opt-out card opens (to find a contact email). |
+- `https://www.googleapis.com/auth/gmail.addons.execute` — Required for Gmail to invoke the add-on's triggers and card actions.
+- `https://www.googleapis.com/auth/gmail.addons.current.message.readonly` — Reads **only** the currently open email (headers, HTML body, and inline scan attachments) while the add-on is open.
+- `https://www.googleapis.com/auth/gmail.addons.current.action.compose` — Creates draft opt-out emails when you click a draft button. The add-on never sends mail silently.
+- `https://www.googleapis.com/auth/script.storage` — Stores your name and mailing address in `PropertiesService.getUserProperties()`.
+- `https://www.googleapis.com/auth/drive.file` — Optional scan OCR only: uploads one envelope-scan image to your own Drive as a temporary Google Doc, reads it as text, and deletes it. Per-file only, non-sensitive.
+- `https://www.googleapis.com/auth/script.external_request` — Email lookup and sender identification: calls Google's Gemini API (with your own key). It never fetches company pages. Only called once your key, name, and mailing address are all saved — when a digest opens (to identify an unnamed sender) or when an opt-out card opens (to find a contact email).
 
 ---
 
