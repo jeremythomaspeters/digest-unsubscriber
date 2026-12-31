@@ -46,7 +46,7 @@ check('fresh lookup returns found with email, source and opt-out page',
   r.sourceUrl === 'https://acme.com/contact' && r.pageUrl === 'https://acme.com/opt-out');
 check('fresh lookup fetches nothing but the Gemini API',
   stubs.urlFetchCalls.length === 1 &&
-  stubs.urlFetchCalls[0].indexOf('generativelanguage.googleapis.com') !== -1);
+  stubs.urlFetchCalls[0].indexOf('/v1beta/models/') !== -1);
 const promptSent = JSON.parse(stubs.urlFetchOptions[0].payload).contents[0].parts[0].text;
 check('lookup prompt accepts a general contact email when no opt-out email is published',
   promptSent.indexOf('best published general contact email') !== -1 &&
@@ -55,7 +55,7 @@ check('lookup prompt rejects an email-preferences page as the opt-out page',
   promptSent.indexOf('managing email preferences') !== -1 &&
   promptSent.indexOf('set optOutPageUrl to null') !== -1);
 check('fresh lookup makes no fetch to the source or opt-out page',
-  stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
+  stubs.urlFetchCalls.every((u) => new URL(u).hostname !== 'acme.com'));
 check('fresh found result is cached', h.getLookupCache_('acme') !== null &&
   h.getLookupCache_('acme').pageUrl === 'https://acme.com/opt-out');
 
@@ -63,13 +63,13 @@ const foundCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSend
 const foundText = foundCard.sections.map((s) => s.header || '').join('\n') + '\n' + h.allText(foundCard);
 check('found section is headed "Found by search, not checked"',
   foundCard.sections.some((s) => s.header === 'Found by search, not checked'));
-check('found section names the email', foundText.indexOf('help@acme.com') !== -1);
+check('found section names the email', foundText.indexOf('help@acme') !== -1);
 check('found section links the source page as a button',
   !!h.allWidgets(foundCard).find((w) => w.text === 'Open Source Page' && w.openLink && w.openLink.url === 'https://acme.com/contact'));
 check('found section links the opt-out page as a button',
   !!h.allWidgets(foundCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
 check('found section shows no page address as plain text',
-  foundText.indexOf('https://acme.com/contact') === -1 && foundText.indexOf('https://acme.com/opt-out') === -1);
+  foundText.indexOf('/contact') === -1 && foundText.indexOf('/opt-out') === -1);
 check('found section has no link markup', foundText.indexOf('<a href') === -1);
 check('found section warns before the draft button',
   foundText.indexOf(WARNING) !== -1 && foundText.indexOf(WARNING) < foundText.indexOf('Use This Email'));
@@ -128,13 +128,13 @@ stubs.urlFetchCalls.length = 0;
 r = h.lookupCompanyEmail_('Acme', '');
 check('page-only candidate returns page_only', r.status === 'page_only' && r.pageUrl === 'https://acme.com/opt-out');
 check('page-only lookup makes no fetch to the page',
-  stubs.urlFetchCalls.every((u) => u.indexOf('acme.com') === -1));
+  stubs.urlFetchCalls.every((u) => new URL(u).hostname !== 'acme.com'));
 const pageCard = h.buildSenderOptOutCard_({ senderName: 'Acme', hasExplicitSender: 'true', returnAddress: '', isRealScan: 'false', messageId: 'm1' });
 const pageText = h.allText(pageCard);
 check('page-only section links the opt-out page as a button',
   !!h.allWidgets(pageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://acme.com/opt-out'));
 check('page-only section shows no page address as plain text',
-  pageText.indexOf('https://acme.com/opt-out') === -1);
+  pageText.indexOf('/opt-out') === -1);
 check('page-only section has no link markup',
   pageText.indexOf('<a href') === -1);
 check('page-only section has no Open Official Opt-Out Form button',

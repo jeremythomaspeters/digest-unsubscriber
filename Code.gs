@@ -269,6 +269,11 @@ function onGmailMessageOpen(e) {
 function isInformedDeliveryDigest_(from, subject) {
   const normalizedFrom = String(from || '').toLowerCase();
   const normalizedSubject = String(subject || '').trim().toLowerCase();
+  // NOTE: this is an email-domain check, not a URL check — normalizedFrom is
+  // the From header, so there is no URL to parse here. CodeQL's
+  // js/incomplete-url-substring-sanitization flags any substring check whose
+  // literal contains a domain, but that rule is about URLs: a sender domain
+  // in a From header cannot be bypassed the way a URL can.
   if (normalizedFrom.indexOf('email.informeddelivery.usps.com') !== -1) return true;
   // A subject alone is not enough: any newsletter can call itself
   // "Your Daily Digest". Without the official From domain, require a
