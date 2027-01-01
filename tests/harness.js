@@ -199,7 +199,14 @@ global.UrlFetchApp = {
       return {
         getResponseCode: () => 200,
         getContentText: () => JSON.stringify({
-          candidates: [{ content: { parts: [{ text }] }, groundingMetadata: { groundingChunks: geminiGroundingUrls.map((u) => ({ web: { uri: u } })) } }],
+          candidates: [{
+            content: { parts: [{ text }] },
+            groundingMetadata: {
+              groundingChunks: geminiGroundingUrls.map((u) => ({
+                web: typeof u === 'string' ? { uri: u } : u,
+              })),
+            },
+          }],
         }),
       };
     }
@@ -360,9 +367,13 @@ module.exports = {
   setOcrCache_,
   toTitleCase_,
   lookupCompanyEmail_,
+  lookupCacheKey_,
   findCompanyEmailViaGemini_,
   findGeneralContactEmailViaGemini_,
   extractFallbackEmail_,
+  cleanLookupEmail_,
+  parseLookupJson_,
+  parseGeminiLookupResponse_,
   isPlaceholderEmailDomain_,
   getUserEmail_,
   geminiHttpError_,

@@ -190,7 +190,7 @@ check('email with an unusable source page is not offered', r.status === 'not_fou
 // page, not an opt-out page. When the first pass finds nothing at all,
 // a second, differently framed search asks only for the general contact
 // email (contact, terms, and about pages).
-stubs.userProps.deleteProperty('DU_LOOKUP_wissahickon valley public library');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422'));
 stubs.geminiReply = (prompt) => {
   if (prompt.indexOf('Find the general contact email') !== -1) {
     return { email: 'questions@wvpl.org', sourceUrl: 'https://www.wvpl.org/about-us/terms' };
@@ -205,7 +205,7 @@ check('second pass finds the general contact email the first pass missed',
   r.sourceUrl === 'https://www.wvpl.org/about-us/terms');
 check('second pass runs when the first pass found no email', stubs.geminiCalls === 2);
 check('second-pass found result is cached',
-  h.getLookupCache_('wissahickon valley public library') !== null);
+  h.getLookupCache_(h.lookupCacheKey_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422')) !== null);
 const secondPassPrompts = stubs.urlFetchOptions
   .map((o) => JSON.parse(o.payload).contents[0].parts[0].text);
 check('second-pass prompt asks for the general contact email, not an opt-out',
@@ -223,7 +223,7 @@ check('second-pass found card offers the draft', !!h.findButton(wvplCard, 'handl
 stubs.geminiGroundingUrls = [];
 
 // Both passes find nothing: still not_found, after two searches.
-stubs.userProps.deleteProperty('DU_LOOKUP_wissahickon valley public library');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422'));
 stubs.geminiReply = () => null;
 stubs.geminiCalls = 0;
 r = h.lookupCompanyEmail_('Wissahickon Valley Public Library', '650 Skippack Pike, Blue Bell, PA 19422');
@@ -272,7 +272,7 @@ check('page-only with an empty second pass stays page_only',
 // on capitalone.com — its complaints@capitalone.com lives on BBB's
 // page. The second pass prefers the company's own site and only falls
 // back to a third-party page when the company publishes none.
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 stubs.geminiReply = (prompt) => {
   if (prompt.indexOf('Find the general contact email') !== -1) {
     return { email: 'complaints@capitalone.com', sourceUrl: 'https://www.bbb.org/us/va/mclean/profile/credit-card-companies/capital-one' };

@@ -261,7 +261,7 @@ stubs.ocrText = 'ACME HEALTH GROUP\n100 Main Plaza\nRivertown, OH 43001\nPresort
 stubs.createdDrafts.length = 0;
 // The earlier sections already cached Acme's found lookup — clear it,
 // or the 429 below never fires and both pieces draft.
-stubs.userProps.deleteProperty('DU_LOOKUP_acme health group');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Acme Health Group', '100 Main Plaza, Rivertown, OH 43001'));
 const errorCard = h.handleBulkOptOutClick({ parameters: { messageId: 'bulk-msg-10' } }).navigation.pushed;
 check('a 429 fails that piece but the other piece still drafts',
   stubs.createdDrafts.length === 1 &&

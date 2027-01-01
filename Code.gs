@@ -1495,7 +1495,10 @@ function handleOpenHomepage(e) {
  *   status: 'found' | 'page_only' | 'not_found' | 'no_key' | 'no_profile' | 'error'
  */
 function lookupCompanyEmail_(senderName, returnAddress) {
-  const key = normalizeSenderKey_(senderName);
+  if (!String(senderName || '').trim()) {
+    return { status: 'not_found', email: '', sourceUrl: '', pageUrl: '', message: '', cached: false };
+  }
+  const key = lookupCacheKey_(senderName, returnAddress);
   if (key) {
     const cached = getLookupCache_(key);
     if (cached) {
@@ -1504,14 +1507,17 @@ function lookupCompanyEmail_(senderName, returnAddress) {
       // add-on still fetched the source page, so its saved status is
       // never treated as a verification — the card labels it the same
       // way as a fresh search result. A saved result also predates URL
-      // validation: an unusable saved source means the email is not
-      // offered (fall through to a fresh lookup), and an unusable saved
+      // and email validation: an invalid saved email or unusable saved
+      // source falls through to a fresh lookup, and an unusable saved
       // page is dropped. A saved page-only or not-found result has no
       // email to re-validate, so it is returned as-is within its
       // shorter TTL (see getLookupCache_).
       if (cached.status === 'found') {
-        if (usableLookupUrl_(cached.sourceUrl, [])) {
-          cached.sourceUrl = usableLookupUrl_(cached.sourceUrl, []);
+        const cleanEmail = cleanLookupEmail_(cached.email);
+        const cleanSource = usableLookupUrl_(cached.sourceUrl, []);
+        if (cleanEmail && cleanSource) {
+          cached.email = cleanEmail;
+          cached.sourceUrl = cleanSource;
           cached.pageUrl = usableLookupUrl_(cached.pageUrl, []);
           cached.cached = true;
           return cached;
@@ -1604,16 +1610,63 @@ function urlsMatch_(a, b) {
   return x !== '' && x === norm(b);
 }
 
+function isGroundingRedirectUrl_(url) {
+  return /^https:\/\/vertexaisearch\.cloud\.google\.com\/grounding-api-redirect\//i.test(String(url || '').trim());
+}
+
+function extractHostname_(url) {
+  const m = String(url || '').match(/^https?:\/\/([^\/:?#]+)/i);
+  return m ? m[1].toLowerCase().replace(/^www\./, '') : '';
+}
+
+function extractGroundingDomain_(source) {
+  if (!source) return '';
+  const candidates = [source.domain, source.title];
+  for (let i = 0; i < candidates.length; i++) {
+    const raw = String(candidates[i] || '').trim().toLowerCase().replace(/^www\./, '');
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(raw)) return raw;
+  }
+  return '';
+}
+
+function hostMatchesDomain_(host, domain) {
+  const h = String(host || '').toLowerCase().replace(/^www\./, '');
+  const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+  if (!h || !d) return false;
+  return h === d || h.slice(-(d.length + 1)) === '.' + d;
+}
+
+function extractGroundingSources_(candidate) {
+  const sources = [];
+  const chunks = (candidate && candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) || [];
+  chunks.forEach(function (ch) {
+    if (ch && ch.web && ch.web.uri) {
+      sources.push({
+        uri: String(ch.web.uri).trim(),
+        title: String(ch.web.title || '').trim(),
+        domain: String(ch.web.domain || '').trim()
+      });
+    }
+  });
+  return sources;
+}
+
 // A lookup-found URL is only shown as a link when it is a well-formed
 // https address the search actually returned. A malformed address, or
 // one Google Search did not cite, is dropped — not shown as plain text
 // either. When the API returns no grounding data at all, the model's
-// answer is trusted as before. An http:// address is rewritten to
-// https:// (the platform rewrites it anyway); when upgradeState is
-// passed, the upgrade is recorded on it instead of just logged, so the
-// lookup result can carry it to the card. Trailing sentence
-// punctuation (".", ",", ";", ")") a model may have glued onto the end
-// of a URL copied out of running text is stripped first.
+// answer is trusted as before. Real Gemini Search grounding chunks
+// often return Google redirect URIs (vertexaisearch.cloud.google.com/
+// grounding-api-redirect/...) with the source site's domain in `title`
+// or `domain`; for those redirect chunks, matching the candidate URL's
+// hostname against that domain keeps real citations while still
+// rejecting unrelated hosts. Direct (non-redirect) chunks require an
+// exact page URL match. An http:// address is rewritten to https://
+// (the platform rewrites it anyway); when upgradeState is passed, the
+// upgrade is recorded on it instead of just logged, so the lookup
+// result can carry it to the card. Trailing sentence punctuation
+// (".", ",", ";", ")") a model may have glued onto the end of a URL
+// copied out of running text is stripped first.
 function usableLookupUrl_(url, groundedUrls, upgradeState) {
   let u = String(url || '').trim();
   if (/^http:\/\//i.test(u)) {
@@ -1627,8 +1680,18 @@ function usableLookupUrl_(url, groundedUrls, upgradeState) {
   u = u.replace(/[.,;)]+$/, '');
   if (!/^https:\/\/[^\s\/]+(\/\S*)?$/.test(u)) return '';
   const grounded = groundedUrls || [];
-  if (grounded.length > 0 && !grounded.some(function (g) { return urlsMatch_(g, u); })) return '';
-  return u;
+  if (grounded.length === 0) return u;
+  const host = extractHostname_(u);
+  const matched = grounded.some(function (entry) {
+    const uri = typeof entry === 'string' ? entry : (entry && entry.uri) || '';
+    if (urlsMatch_(uri, u)) return true;
+    if (typeof entry === 'object' && entry && isGroundingRedirectUrl_(uri)) {
+      const domain = extractGroundingDomain_(entry);
+      if (domain && hostMatchesDomain_(host, domain)) return true;
+    }
+    return false;
+  });
+  return matched ? u : '';
 }
 
 /**
@@ -1661,6 +1724,25 @@ function isPlaceholderEmailDomain_(domain) {
   return false;
 }
 
+function cleanLookupEmail_(value) {
+  let s = String(value || '').trim();
+  if (!s) return '';
+  s = s.replace(/^mailto:/i, '').trim().replace(/[.,;)>]+$/, '');
+  if (/^(null|none|n\/a|unknown)$/i.test(s)) return '';
+  if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(s)) return '';
+  const domain = (s.split('@')[1] || '').toLowerCase();
+  if (isPlaceholderEmailDomain_(domain)) return '';
+  const ownEmail = getUserEmail_();
+  if (ownEmail && s.toLowerCase() === ownEmail) return '';
+  return s;
+}
+
+function cleanJsonUrl_(value) {
+  const s = String(value || '').trim();
+  if (!s || /^(null|none|n\/a|unknown)$/i.test(s)) return '';
+  return s;
+}
+
 /**
  * Fallback email extraction from free-form model text, used when the
  * JSON reply carries no email. Takes the first address that is not a
@@ -1673,15 +1755,48 @@ function isPlaceholderEmailDomain_(domain) {
  */
 function extractFallbackEmail_(text) {
   const matches = String(text || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
-  const ownEmail = getUserEmail_();
   for (var i = 0; i < matches.length; i++) {
-    const candidate = matches[i];
-    const domain = (candidate.split('@')[1] || '').toLowerCase();
-    if (isPlaceholderEmailDomain_(domain)) continue;
-    if (ownEmail && candidate.toLowerCase() === ownEmail) continue;
-    return candidate;
+    const cleaned = cleanLookupEmail_(matches[i]);
+    if (cleaned) return cleaned;
   }
   return '';
+}
+
+function parseGeminiLookupResponse_(data) {
+  const candidate = (data && data.candidates && data.candidates[0]) || {};
+  const text = ((candidate.content && candidate.content.parts) || [])
+    .filter(function (p) { return p && !p.thought; })
+    .map(function (p) { return p.text || ''; }).join('\n');
+
+  const groundedSources = extractGroundingSources_(candidate);
+  const parsed = parseLookupJson_(text);
+  let email = cleanLookupEmail_(parsed && parsed.email);
+  let rawSourceUrl = cleanJsonUrl_(parsed && parsed.sourceUrl);
+  const rawPageUrl = cleanJsonUrl_(parsed && parsed.optOutPageUrl);
+
+  if (!email) {
+    email = extractFallbackEmail_(text);
+  }
+  if (email && !rawSourceUrl && groundedSources.length > 0) {
+    rawSourceUrl = groundedSources[0].uri;
+  }
+
+  const upgradeState = { upgraded: false };
+  let sourceUrl = usableLookupUrl_(rawSourceUrl, groundedSources, upgradeState);
+  // If Gemini returned only grounding redirect URIs with non-domain
+  // titles (so hostname matching couldn't run), fall back to the
+  // redirect URI that Google Search actually cited rather than
+  // dropping a valid grounded result.
+  if (email && !sourceUrl && groundedSources.length > 0) {
+    const redirectSources = groundedSources.filter(function (s) { return isGroundingRedirectUrl_(s.uri); });
+    const hasDirect = groundedSources.some(function (s) { return !isGroundingRedirectUrl_(s.uri); });
+    const hasDomainHint = redirectSources.some(function (s) { return !!extractGroundingDomain_(s); });
+    if (redirectSources.length > 0 && !hasDirect && !hasDomainHint) {
+      sourceUrl = usableLookupUrl_(redirectSources[0].uri, groundedSources, upgradeState);
+    }
+  }
+  const pageUrl = usableLookupUrl_(rawPageUrl, groundedSources, upgradeState);
+  return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl, upgraded: upgradeState.upgraded };
 }
 
 /**
@@ -1764,34 +1879,7 @@ function findCompanyEmailViaGemini_(apiKey, senderName, returnAddress) {
   }
 
   const data = JSON.parse(response.getContentText() || '{}');
-  const candidate = (data.candidates && data.candidates[0]) || {};
-  const text = ((candidate.content && candidate.content.parts) || [])
-    .map(function (p) { return p.text || ''; }).join('\n');
-
-  // Prefer the grounding sources the model actually cited.
-  const groundedUrls = [];
-  const chunks = (candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) || [];
-  chunks.forEach(function (ch) {
-    if (ch.web && ch.web.uri) groundedUrls.push(ch.web.uri);
-  });
-
-  const parsed = parseLookupJson_(text);
-  let email = (parsed && parsed.email) || '';
-  let sourceUrl = (parsed && parsed.sourceUrl) || '';
-  let pageUrl = (parsed && parsed.optOutPageUrl) || '';
-
-  if (!email) {
-    email = extractFallbackEmail_(text);
-  }
-  if (email && !sourceUrl && groundedUrls.length > 0) {
-    sourceUrl = groundedUrls[0];
-  }
-  // Only a link that can actually open is kept: a malformed address, or
-  // one the search did not cite, is dropped rather than shown.
-  const upgradeState = { upgraded: false };
-  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls, upgradeState);
-  pageUrl = usableLookupUrl_(pageUrl, groundedUrls, upgradeState);
-  return { email: email, sourceUrl: sourceUrl, pageUrl: pageUrl, upgraded: upgradeState.upgraded };
+  return parseGeminiLookupResponse_(data);
 }
 
 /**
@@ -1849,32 +1937,8 @@ function findGeneralContactEmailViaGemini_(apiKey, senderName, returnAddress) {
   }
 
   const data = JSON.parse(response.getContentText() || '{}');
-  const candidate = (data.candidates && data.candidates[0]) || {};
-  const text = ((candidate.content && candidate.content.parts) || [])
-    .map(function (p) { return p.text || ''; }).join('\n');
-
-  // Prefer the grounding sources the model actually cited.
-  const groundedUrls = [];
-  const chunks = (candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) || [];
-  chunks.forEach(function (ch) {
-    if (ch.web && ch.web.uri) groundedUrls.push(ch.web.uri);
-  });
-
-  const parsed = parseLookupJson_(text);
-  let email = (parsed && parsed.email) || '';
-  let sourceUrl = (parsed && parsed.sourceUrl) || '';
-
-  if (!email) {
-    email = extractFallbackEmail_(text);
-  }
-  if (email && !sourceUrl && groundedUrls.length > 0) {
-    sourceUrl = groundedUrls[0];
-  }
-  // Only a link that can actually open is kept: a malformed address, or
-  // one the search did not cite, is dropped rather than shown.
-  const upgradeState = { upgraded: false };
-  sourceUrl = usableLookupUrl_(sourceUrl, groundedUrls, upgradeState);
-  return { email: email, sourceUrl: sourceUrl, pageUrl: '', upgraded: upgradeState.upgraded };
+  const parsed = parseGeminiLookupResponse_(data);
+  return { email: parsed.email, sourceUrl: parsed.sourceUrl, pageUrl: '', upgraded: parsed.upgraded };
 }
 
 /**
@@ -2628,17 +2692,33 @@ function senderNameByAddress_(returnAddress) {
  */
 function parseLookupJson_(text) {
   if (!text) return null;
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
+  const cleaned = String(text).replace(/```(?:json)?/gi, '');
+  const toResult = function (obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    return {
+      email: cleanLookupEmail_(obj.email),
+      sourceUrl: cleanJsonUrl_(obj.sourceUrl),
+      optOutPageUrl: cleanJsonUrl_(obj.optOutPageUrl)
+    };
+  };
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
   try {
-    const obj = JSON.parse(text.slice(start, end + 1));
-    return {
-      email: (obj.email && String(obj.email)) || '',
-      sourceUrl: (obj.sourceUrl && String(obj.sourceUrl)) || '',
-      optOutPageUrl: (obj.optOutPageUrl && String(obj.optOutPageUrl)) || ''
-    };
+    return toResult(JSON.parse(cleaned.slice(start, end + 1)));
   } catch (err) {
+    // Handle stray braces in prose before/after the JSON object.
+    const matches = cleaned.match(/\{[^{}]*\}/g) || [];
+    for (let i = matches.length - 1; i >= 0; i--) {
+      try {
+        const obj = JSON.parse(matches[i]);
+        if (obj && (Object.prototype.hasOwnProperty.call(obj, 'email') ||
+            Object.prototype.hasOwnProperty.call(obj, 'sourceUrl') ||
+            Object.prototype.hasOwnProperty.call(obj, 'optOutPageUrl'))) {
+          return toResult(obj);
+        }
+      } catch (e) { /* keep looking */ }
+    }
     return null;
   }
 }
@@ -4946,6 +5026,16 @@ function normalizeWhitespace_(str) {
 
 function normalizeSenderKey_(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function lookupCacheKey_(senderName, returnAddress) {
+  const nameKey = normalizeSenderKey_(senderName);
+  if (!nameKey) return '';
+  const addrNorm = String(returnAddress || '')
+    .replace(/\bP\.?\s*O\.?\s+BOX\b/gi, 'po box')
+    .replace(/(\b\d{5})-\d{4}\b/g, '$1');
+  const addrKey = normalizeSenderKey_(addrNorm).slice(0, 80);
+  return addrKey ? (nameKey + '|' + addrKey) : nameKey;
 }
 
 function escapeHtml_(str) {

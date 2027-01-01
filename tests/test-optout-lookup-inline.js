@@ -65,7 +65,7 @@ check('lookup prompt excludes email unsubscribes',
 // never shown for any company — a typed-in address would be a guess, and
 // the lookup (with its second pass) is the way an address gets onto the
 // card.
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: '' };
 const notFoundCard = h.buildSenderOptOutCard_({
   senderName: 'Capital One', hasExplicitSender: 'true',
@@ -86,7 +86,7 @@ check('not-found card hides the manual draft button',
   !allWidgets(notFoundCard).some((w) => (w.text || '') === 'Create Draft to This Email'));
 
 // Page-only (an opt-out page, no email): the box is hidden too.
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://www.capitalone.com/help-center/contact-us/unsubscribe-from-emails/' };
 const pageOnlyCard = h.buildSenderOptOutCard_({
   senderName: 'Capital One', hasExplicitSender: 'true',
@@ -102,7 +102,7 @@ check('page-only card hides the manual email box',
 
 // The lookup page is always shown as a button now: there is no
 // hardcoded form button above it to dedupe against any more.
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 stubs.geminiReply = { email: '', sourceUrl: '', optOutPageUrl: 'https://www.optoutprescreen.com' };
 const samePageCard = h.buildSenderOptOutCard_({
   senderName: 'Capital One', hasExplicitSender: 'true',
@@ -113,7 +113,7 @@ check('page-only card links the opt-out page as a button',
   !!allWidgets(samePageCard).find((w) => w.text === 'Open Opt-Out Page' && w.openLink && w.openLink.url === 'https://www.optoutprescreen.com'));
 
 // Same in the found section: the opt-out page gets its own button.
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 stubs.geminiReply = {
   email: 'privacy@capitalone.com',
   sourceUrl: 'https://www.capitalone.com/contact',
@@ -130,7 +130,7 @@ check('found section links the opt-out page as a button',
 // No key: the card says so and offers the Email Lookup card in the
 // ⋮ menu, instead of silently showing no lookup section.
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
-stubs.userProps.deleteProperty('DU_LOOKUP_capital one');
+stubs.userProps.deleteProperty('DU_LOOKUP_' + h.lookupCacheKey_('Capital One', 'P.O. Box 85149, Richmond, VA 23295-0001'));
 const noKeyCard = h.buildSenderOptOutCard_({
   senderName: 'Capital One', hasExplicitSender: 'true',
   returnAddress: 'P.O. Box 85149, Richmond, VA 23295-0001',
