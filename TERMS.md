@@ -1,10 +1,10 @@
-# Terms of Service — Digest Unsubscriber
+# Terms of Service — Postal Unsubscriber
 
 **Effective date:** December 24, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
-Digest Unsubscriber is a free Gmail add-on that helps you opt out from the
+Postal Unsubscriber is a free Gmail add-on that helps you opt out from the
 senders of physical mail shown inside USPS Informed Delivery daily digest
 emails. By installing or using the add-on, you agree to these terms.
 
@@ -46,7 +46,7 @@ extent permitted by law.
 
 ## 5. Not affiliated with USPS, Google, or any sender
 
-Digest Unsubscriber is an independent project. It is not affiliated with,
+Postal Unsubscriber is an independent project. It is not affiliated with,
 endorsed by, or sponsored by the United States Postal Service, Google, or
 any sender, registry, or company named in the add-on.
 

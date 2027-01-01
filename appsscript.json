@@ -21,7 +21,7 @@
   ],
   "addOns": {
     "common": {
-      "name": "Digest Unsubscriber",
+      "name": "Postal Unsubscriber",
       "logoUrl": "https://jeremythomaspeters.github.io/digest-unsubscriber/logo.png",
       "layoutProperties": {
         "primaryColor": "#1A4D8F",
