@@ -169,8 +169,8 @@ const unidentifiedCard = h.handleBulkOptOutClick({ parameters: { messageId: 'bul
 check('unidentified piece gets no draft',
   stubs.createdDrafts.length === 1 &&
   stubs.createdDrafts[0].recipient === 'privacy@firstnational.example');
-check('unidentified piece is listed with the type-the-name note',
-  allText(unidentifiedCard).indexOf("Couldn't identify the sender — tap its Opt out button and type the name") !== -1);
+check('unidentified piece is listed with the no-action note',
+  allText(unidentifiedCard).indexOf("Couldn't identify the sender — no opt-out action for this piece") !== -1);
 
 // --- No key: the key notice, no drafts, no lookups ---
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');

@@ -3437,7 +3437,7 @@ function buildBulkOptOutResultCard_(result, messageId, selectedFilenames) {
     } else if (r.status === 'not_found') {
       line += 'No email found';
     } else if (r.status === 'unidentified') {
-      line += "Couldn't identify the sender — tap its Opt out button and type the name";
+      line += "Couldn't identify the sender — no opt-out action for this piece";
     } else if (r.status === 'pending') {
       line += 'Not yet processed — tap Continue';
     } else if (r.status === 'already') {
@@ -3823,10 +3823,11 @@ function buildAddressFormCard_(params) {
 
 /**
  * Card for an unnamed envelope scan: the digest never named the sender
- * and no OCR match confirmed one. Asks the user for the company name as
- * printed on the envelope instead of addressing anything to
- * "Envelope Scan #N", and shows the return address already found (from
- * the digest text or the OCR tap) for reference.
+ * and no OCR match confirmed one. It says so plainly and offers no
+ * opt-out action — the user is never asked to type the company name
+ * (Jan 2027): without a name there is nothing to look up or address.
+ * It shows the return address already found (from the digest text or
+ * the OCR tap) for reference.
  *
  * @param {Object} params
  * @return {CardService.Card}
@@ -3838,7 +3839,7 @@ function buildUnnamedSenderCard_(params) {
     .setHeader(
       CardService.newCardHeader()
         .setTitle('Opt Out: Unnamed Envelope Scan')
-        .setSubtitle('Company name needed first')
+        .setSubtitle('Sender could not be identified')
     );
 
   // The scan OCR failed when Opt out was tapped: say so on the card,
@@ -3849,7 +3850,7 @@ function buildUnnamedSenderCard_(params) {
     .addWidget(
       CardService.newTextParagraph().setText(
         'The digest did not name the sender of this envelope, and the sender could not be identified from the scan. ' +
-        'Enter the company name as printed on the envelope — the opt-out email will be addressed to them.'
+        'There is no opt-out action for this piece.'
       )
     );
 
@@ -3861,32 +3862,6 @@ function buildUnnamedSenderCard_(params) {
         .setWrapText(true)
     );
   }
-
-  section
-    .addWidget(
-      CardService.newTextInput()
-        .setFieldName('companyName')
-        .setTitle('Company name')
-        .setHint('e.g. Valpak')
-    )
-    .addWidget(
-      CardService.newTextButton()
-        .setText('Continue to Opt-Out')
-        .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
-        .setOnClickAction(
-          CardService.newAction()
-            .setFunctionName('handleSetSenderNameAndContinue')
-            .setParameters({
-              returnAddress: String(returnAddress),
-              isJunk: String(params.isJunk || 'false'),
-              isCurrentResident: String(params.isCurrentResident || 'false'),
-              isRealScan: String(params.isRealScan || 'false'),
-              messageId: String(params.messageId || ''),
-              scanFilename: String(params.scanFilename || ''),
-              ocrError: String(params.ocrError || '')
-            })
-        )
-    );
 
   card.addSection(section);
   return card.build();
@@ -4062,8 +4037,7 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 /**
  * Builds the per-sender opt-out card: shows the return address (from
  * the envelope, used only to identify the company while searching the
- * web for an opt-out page), runs the email lookup when the card opens,
- * and lets you enter a company email to draft to.
+ * web for an opt-out page) and runs the email lookup when the card opens.
  *
  * @param {Object} params
  * @return {CardService.Card}
@@ -4071,8 +4045,8 @@ function addLookupResultSection_(cardBuilder, senderName, returnAddress, profile
 function buildSenderOptOutCard_(params) {
   const profile = getUserProfile_();
 
-  // Resolve the sender name. A digest-named sender, an AI-identified
-  // sender, or a name the user just typed all count. A placeholder like
+  // Resolve the sender name. A digest-named sender or an AI-identified
+  // sender counts. A placeholder like
   // "Envelope Scan #N" never does: the email greeting and the contact
   // lookup must never be addressed to a placeholder.
   const named = params.hasExplicitSender === 'true' &&
@@ -4236,49 +4210,6 @@ function handleOptOutClick(e) {
 
   return CardService.newActionResponseBuilder()
     .setNavigation(CardService.newNavigation().pushCard(nextCard))
-    .build();
-}
-
-/**
- * Handler for the unnamed-scan company-name form: takes the name the user
- * typed and rebuilds the opt-out card with it, so the draft greeting and
- * the contact lookup use a real company name.
- *
- * @param {Object} e Apps Script event object.
- * @return {CardService.ActionResponse}
- */
-function handleSetSenderNameAndContinue(e) {
-  const formInput = (e && e.formInput) || {};
-  const params = (e && e.parameters) || {};
-  const name = normalizeWhitespace_(formInput.companyName || '');
-
-  if (!name) {
-    return CardService.newActionResponseBuilder()
-      .setNotification(
-        CardService.newNotification().setText('Enter the company name as printed on the envelope.')
-      )
-      .build();
-  }
-
-  const nextParams = {
-    senderName: name,
-    hasExplicitSender: 'true',
-    senderFromOcr: 'false',
-    returnAddress: String(params.returnAddress || ''),
-    isJunk: String(params.isJunk || 'false'),
-    isCurrentResident: String(params.isCurrentResident || 'false'),
-    isRealScan: String(params.isRealScan || 'false'),
-    messageId: String(params.messageId || ''),
-    scanFilename: String(params.scanFilename || ''),
-    ocrError: String(params.ocrError || '')
-  };
-
-  // A name the user types in is remembered by return address, so the
-  // next scan from the same sender is named without asking again.
-  rememberSenderByAddress_(params.returnAddress, name);
-
-  return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildSenderOptOutCard_(nextParams)))
     .build();
 }
 

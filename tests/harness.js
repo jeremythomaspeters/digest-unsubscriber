@@ -384,7 +384,6 @@ module.exports = {
   isUspsHouseSender_,
   buildSenderOptOutCard_,
   buildUnnamedSenderCard_,
-  handleSetSenderNameAndContinue,
   handleOptOutClick,
   buildOptOutEmailBody_,
   formatMailingAddress_,

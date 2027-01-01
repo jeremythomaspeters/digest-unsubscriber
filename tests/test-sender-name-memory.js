@@ -146,12 +146,4 @@ check('reopen clears the stale cached "CPL"',
 check('the cache no longer holds "CPL"',
   h.getOcrCache_('msg-cpl-4', '1009067607-036.jpg').matchedSender === 'Mail Processing Center');
 
-// A name the user types in is remembered for the next scan.
-h.handleSetSenderNameAndContinue({
-  formInput: { companyName: 'Mail Processing Center' },
-  parameters: { returnAddress: 'PO Box 600, Oaks, PA 19456-0800', messageId: 'msg-cpl-5', scanFilename: '1009067607-036.jpg' },
-});
-check('a typed-in name is remembered by return address',
-  h.senderNameByAddress_('PO Box 600, Oaks, PA 19456-0600') === 'Mail Processing Center');
-
 finish('a clipped name line is a fragment, and the sender is remembered by return address');
