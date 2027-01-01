@@ -2764,7 +2764,7 @@ function pruneLookupCache_() {
  */
 function buildNonDigestCard_() {
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Digest Unsubscriber'))
+    .setHeader(CardService.newCardHeader().setTitle('Postal Unsubscriber'))
     .addSection(
       CardService.newCardSection().addWidget(
         CardService.newTextParagraph().setText(
@@ -2784,7 +2784,7 @@ function buildHomepageCard_() {
   const card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
-        .setTitle('Digest Unsubscriber')
+        .setTitle('Postal Unsubscriber')
         .setSubtitle('USPS Informed Delivery helper')
     )
     .addSection(
@@ -2954,7 +2954,7 @@ function buildDigestCard_(digestData, messageMeta) {
   const card = CardService.newCardBuilder()
     .setHeader(
       CardService.newCardHeader()
-        .setTitle('Digest Unsubscriber')
+        .setTitle('Postal Unsubscriber')
         .setSubtitle(subtitle)
     );
 

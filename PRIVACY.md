@@ -1,14 +1,14 @@
-# Privacy Policy — Digest Unsubscriber
+# Privacy Policy — Postal Unsubscriber
 
 **Effective date:** December 27, 2026
 **Developer:** Jeremy Peters
 **Contact:** valleycrook17@gmail.com
 
-Digest Unsubscriber is a Gmail add-on that helps you opt out from the senders
+Postal Unsubscriber is a Gmail add-on that helps you opt out from the senders
 of physical mail shown inside USPS Informed Delivery daily digest emails.
 This policy explains what the add-on does with your information.
 
-Digest Unsubscriber is not affiliated with or endorsed by USPS.
+Postal Unsubscriber is not affiliated with or endorsed by USPS.
 
 ## What the add-on does
 

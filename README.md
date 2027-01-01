@@ -1,4 +1,6 @@
-# Digest Unsubscriber (Gmail Add-on)
+# Postal Unsubscriber (Gmail Add-on)
+
+Brand name: **Postal Unsubscriber**. Code and project name: **Digest Unsubscriber**.
 
 > **Review fixes applied Dec 14, 2026** (see REVIEW.md for the full check):
 > - Save/Valassis: fixed dead link `save.com/mailing/delivery-options` (404) → `save.com/delivery-options`; the opt-out lasts 5 years.
@@ -7,7 +9,7 @@
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
-> **Important:** Digest Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional scan OCR, which runs through Google Drive inside your own account. The email lookup and sender identification call Google's Gemini API with **your own API key** (see Privacy Policy) — and only once your key, name, and mailing address are all saved. Opening a digest sends text read from envelopes to Gemini to identify the sender; the add-on tries to remove your saved name and address from that text first, but it may include other names on the mail. Every address the lookup finds is labeled "Found by search, not checked" — the add-on never opens the company's site to verify it, so check it yourself before using it.
+> **Important:** Postal Unsubscriber never offers to unsubscribe you from USPS Informed Delivery itself — the daily digest email is the data source. Everything runs inside your own Apps Script project. The only image processing is the optional scan OCR, which runs through Google Drive inside your own account. The email lookup and sender identification call Google's Gemini API with **your own API key** (see Privacy Policy) — and only once your key, name, and mailing address are all saved. Opening a digest sends text read from envelopes to Gemini to identify the sender; the add-on tries to remove your saved name and address from that text first, but it may include other names on the mail. Every address the lookup finds is labeled "Found by search, not checked" — the add-on never opens the company's site to verify it, so check it yourself before using it.
 
 ## Privacy & Terms
 
@@ -63,7 +65,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 1. In Apps Script, click **Deploy > Test deployments**.
 2. Under **Application(s): Gmail**, click **Install**.
 3. Open [mail.google.com](https://mail.google.com/) (refresh the tab).
-4. In the right-side Gmail add-on panel, click the **Digest Unsubscriber** icon.
+4. In the right-side Gmail add-on panel, click the **Postal Unsubscriber** icon.
 5. First open any **non-digest** email — confirm it shows the one-line notice that it only works on USPS Informed Delivery digests.
 6. Now open a real USPS Informed Delivery email (from `email.informeddelivery.usps.com`, subject starting with `"Your Daily Digest"`):
    - Click **Authorize access** on first run and grant the 6 permissions.
@@ -83,7 +85,7 @@ Before opening Gmail, you can verify HTML parsing without touching any messages 
 2. **Configure the OAuth Consent Screen**
    - In Cloud Console, go to **Google Auth platform / OAuth consent screen**.
    - Choose **External** (or **Internal** if only for a single Workspace org).
-   - Fill in App name (`Digest Unsubscriber`), User support email, Developer contact email, and your Privacy Policy / Homepage URLs.
+   - Fill in App name (`Postal Unsubscriber`), User support email, Developer contact email, and your Privacy Policy / Homepage URLs.
    - Under **Scopes**, add only the 6 scopes from `appsscript.json`.
    - Submit for Google OAuth verification if publishing publicly (required for external users).
 
