@@ -1,6 +1,6 @@
 # Postal Unsubscriber (Gmail Add-on)
 
-Brand name: **Postal Unsubscriber**. Code and project name: **Digest Unsubscriber**.
+Brand name: **Postal Unsubscriber*
 
 A Google Apps Script (`CardService`) Gmail add-on that parses your **USPS Informed Delivery** daily digest emails and helps you opt out from the **senders of the physical mail** shown inside them.
 
