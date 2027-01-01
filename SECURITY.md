@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Because `digest-unsubscriber` is a Google Apps Script add-on/project tracked on `main` (with `Code.gs`, `appsscript.json`, and supporting docs), security fixes are applied to the current `main` branch rather than backported across multiple release lines.
+Because `postal-unsubscriber` is a Google Apps Script add-on/project tracked on `main` (with `Code.gs`, `appsscript.json`, and supporting docs), security fixes are applied to the current `main` branch rather than backported across multiple release lines.
 
 | Version | Supported |
 | ------- | --------- |
@@ -15,7 +15,7 @@ Because `digest-unsubscriber` is a Google Apps Script add-on/project tracked on 
 
 Please **do not** disclose suspected security vulnerabilities in public GitHub Issues or pull requests—especially where they could expose Gmail message contents, USPS Informed Delivery digest data, OAuth scopes, or API keys.
 
-- **Where to report:** Use [GitHub Private Vulnerability Reporting](https://github.com/jeremythomaspeters/digest-unsubscriber/security/advisories/new) if enabled on the repository, or open a minimal non-sensitive issue asking for a direct contact channel without including exploit details or sample payloads.
+- **Where to report:** Use [GitHub Private Vulnerability Reporting](https://github.com/jeremythomaspeters/postal-unsubscriber/security/advisories/new) if enabled on the repository, or open a minimal non-sensitive issue asking for a direct contact channel without including exploit details or sample payloads.
 - **What to include:** Affected files (e.g., `Code.gs`, `appsscript.json`), reproduction steps or proof of concept, impact assessment (such as data exposure or privilege escalation), and any suggested mitigation.
 - **Response & update cadence:** Expect an acknowledgment within **5 business days**, and status updates at least every **14 days** (or sooner for critical issues) until resolved.
 - **Resolution process:**
