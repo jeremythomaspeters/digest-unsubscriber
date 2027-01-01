@@ -2,9 +2,10 @@
 //
 // The digest parser names a scan with no sender "Envelope Scan #N". That
 // placeholder must never reach an email greeting or a contact lookup:
-// the opt-out card asks for the company name first, and a confirmed OCR
-// match (or the OCR return address) is carried into the opt-out and
-// lookup steps instead.
+// the opt-out card says the sender could not be identified and offers
+// no opt-out action for the piece, and a confirmed OCR match (or the
+// OCR return address) is carried into the opt-out and lookup steps
+// instead. The user is never asked to type the company name (Jan 2027).
 //
 // Run with: node tests/test-fix1-unnamed-scans.js
 const h = require('./harness');
@@ -25,7 +26,8 @@ const optOut = optOutButtons.find((b) => b.onClickAction.parameters.senderName =
 check('digest card has an Opt out button for the unnamed piece', !!optOut);
 check('Opt out params mark the piece unnamed', optOut && optOut.onClickAction.parameters.hasExplicitSender === 'false');
 
-// 1b. The opt-out card asks for the company name instead of using the placeholder.
+// 1b. The opt-out card says the sender could not be identified and
+// offers no opt-out action — and never asks for the company name.
 const unnamedCard = h.buildSenderOptOutCard_({
   senderName: 'Envelope Scan #2',
   hasExplicitSender: 'false',
@@ -35,33 +37,21 @@ const unnamedCard = h.buildSenderOptOutCard_({
   isRealScan: 'true',
   messageId: 'msg-1',
 });
-check('unnamed opt-out card is the name-entry card', unnamedCard.header.title === 'Opt Out: Unnamed Envelope Scan');
-const nameInput = allWidgets(unnamedCard).find((w) => w.kind === 'textInput' && w.fieldName === 'companyName');
-check('unnamed card has a company-name input', !!nameInput);
+check('unnamed opt-out card is the unnamed card', unnamedCard.header.title === 'Opt Out: Unnamed Envelope Scan');
+check('unnamed card says the sender could not be identified',
+  allText(unnamedCard).indexOf('There is no opt-out action for this piece.') !== -1);
+check('unnamed card has no company-name input',
+  !allWidgets(unnamedCard).find((w) => w.kind === 'textInput' && w.fieldName === 'companyName'));
+check('unnamed card has no Continue button', !findButton(unnamedCard, 'handleSetSenderNameAndContinue'));
 check('unnamed card shows the OCR/digest return address', allText(unnamedCard).indexOf('P.O. Box 99, Largo, FL 33773') !== -1);
 check('unnamed card offers no draft button', !findButton(unnamedCard, 'handleCreateOptOutDraft'));
 check('unnamed card never shows the placeholder as a name', allText(unnamedCard).indexOf('Envelope Scan #2') === -1);
 
-// 1c. Typing a company name continues to the real opt-out card, carrying the address.
-const continued = h.handleSetSenderNameAndContinue({
-  formInput: { companyName: 'Acme Corp' },
-  parameters: {
-    returnAddress: 'P.O. Box 99, Largo, FL 33773',
-    isJunk: 'false',
-    isCurrentResident: 'false',
-    isRealScan: 'true',
-    messageId: 'msg-1',
-    scanFilename: '778899001122-058.jpg',
-  },
-});
-const nextCard = continued.navigation.updated;
-check('set-name handler updates to the opt-out card', !!nextCard);
-check('continued card is titled for the typed name', nextCard && nextCard.header.title === 'Opt Out: Acme Corp');
-check('continued card has no Find Contact Email button', !findButton(nextCard, 'handleFindCompanyEmailClick'));
-check('continued card runs the lookup automatically',
-  allText(nextCard).indexOf('Email lookup needs your own Gemini API key') !== -1);
-const emptyName = h.handleSetSenderNameAndContinue({ formInput: { companyName: '   ' }, parameters: {} });
-check('empty company name is rejected with a notification', !!emptyName.notification);
+// 1c. There is no name-entry path anymore: the handler is gone, and the
+// unnamed card has no button that could lead to an opt-out.
+check('set-name handler no longer exists', typeof h.handleSetSenderNameAndContinue === 'undefined');
+check('unnamed card has no buttons at all',
+  allWidgets(unnamedCard).filter((w) => w.kind === 'textButton').length === 0);
 
 // 1d. The draft greeting never uses a placeholder, even if one slips through.
 check('draft body greets a real name',
@@ -105,7 +95,7 @@ check('opt-out card no longer notes the name came from the scan',
   allText(enrichedCard).indexOf('read from the envelope scan') === -1);
 
 // 1f. The lookup never runs for a placeholder sender name: the
-// opt-out card asks for the company name first, and no Gemini call
+// opt-out card states there is no opt-out action, and no Gemini call
 // happens even with a key set.
 stubs.userProps.setProperty('DU_LOOKUP_API_KEY', 'test-key');
 stubs.geminiReply = { email: 'help@acme.com', sourceUrl: 'https://acme.com/contact', optOutPageUrl: '' };
@@ -113,7 +103,7 @@ stubs.geminiCalls = 0;
 const placeholderCard = h.buildSenderOptOutCard_({
   senderName: 'Envelope Scan #2', hasExplicitSender: 'false', returnAddress: '', isRealScan: 'true', messageId: 'msg-1',
 });
-check('placeholder opt-out card is the name-entry card',
+check('placeholder opt-out card is the unnamed card',
   placeholderCard.header.title === 'Opt Out: Unnamed Envelope Scan');
 check('placeholder opt-out card runs no lookup', stubs.geminiCalls === 0);
 stubs.userProps.deleteProperty('DU_LOOKUP_API_KEY');
