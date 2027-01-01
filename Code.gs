@@ -1166,6 +1166,17 @@ function getOcrSenderHint_(messageId, scanFilename) {
 function ocrScanByFilename_(messageId, scanFilename, identifySender) {
   var cached = getOcrCache_(messageId, scanFilename);
   if (cached) {
+    // A return-address fix must land without waiting out the 6-hour
+    // cache, the same way a stale name or mail class does below: a
+    // sender's P.O. Box paired with the recipient's city corrects to
+    // blank on reopen instead of showing the recipient's address as
+    // the sender's. Re-derived before the name lookup so a name
+    // learned by address uses the corrected address.
+    var freshReturn = extractReturnAddressFromOcrText_(cached.text || '');
+    if (freshReturn !== (cached.returnAddress || '')) {
+      cached.returnAddress = freshReturn;
+      setOcrCache_(messageId, scanFilename, cached);
+    }
     // A cached run from before the sender was identified: name it now
     // (one Gemini call, then cached) instead of waiting out the 6-hour
     // cache. A cached name the envelope print shortened ("NAVY
@@ -1273,7 +1284,12 @@ function ocrScanByFilename_(messageId, scanFilename, identifySender) {
  * address with the background words inside it. So the parts are found
  * separately first: the sender's P.O. Box (else a street address), then
  * the first city/state/ZIP after it, with the result built from just
- * those two parts. The P.O. Box is preferred because the recipient's
+ * those two parts. The city/state/ZIP search stops at the next address
+ * anchor in reading order: the recipient's street/PO Box starts the
+ * delivery block, so a city/state/ZIP after it belongs to the
+ * recipient, not the sender. Without that stop, a garbled or missing
+ * return-city line lets the search run past it and pair the sender's
+ * P.O. Box with the recipient's city. The P.O. Box is preferred because the recipient's
  * street address can appear on the same scan. Candidates are tried in
  * reading order — the return address sits at the top of the envelope —
  * and a street number may be spelled out ("One Main Street"). A candidate
@@ -1322,7 +1338,20 @@ function extractReturnAddressFromOcrText_(text) {
     return (bPo ? 1 : 0) - (aPo ? 1 : 0) || a.index - b.index;
   });
   for (var i = 0; i < anchors.length; i++) {
-    var rest = clean.substring(anchors[i].index + anchors[i].text.length, anchors[i].index + anchors[i].text.length + 240);
+    var anchorEnd = anchors[i].index + anchors[i].text.length;
+    // Stop the city search at the next address anchor in reading
+    // order: the recipient's street/PO Box starts the delivery block,
+    // and a city/state/ZIP after it is the recipient's, not the
+    // sender's. Without this stop a garbled or missing return-city
+    // line lets the 240-char window run past it and pair the sender's
+    // P.O. Box with the recipient's city.
+    var nextAnchor = null;
+    for (var j = 0; j < anchors.length; j++) {
+      if (anchors[j].index > anchorEnd && (nextAnchor === null || anchors[j].index < nextAnchor)) nextAnchor = anchors[j].index;
+    }
+    var windowEnd = anchorEnd + 240;
+    if (nextAnchor !== null && nextAnchor < windowEnd) windowEnd = nextAnchor;
+    var rest = clean.substring(anchorEnd, windowEnd);
     var cityLineMatch = rest.match(/(?:^|[\r\n])([^\r\n]{2,100}?)[,\s]+([A-Z]{2})[,\s]+([0-9OIlS]{5}(?:-[0-9OIlS]{4})?)(?:\b|$)/i);
     if (!cityLineMatch) {
       var sameLine = rest.match(/^([^\r\n]{1,100}?)[,\s]+([A-Z]{2})[,\s]+([0-9OIlS]{5}(?:-[0-9OIlS]{4})?)(?:\b|$)/i);
